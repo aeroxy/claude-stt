@@ -1,4 +1,51 @@
 import AVFoundation
+import CoreAudio
+
+/// A connected device with at least one input channel. `uid` survives reconnects; `id` doesn't.
+struct AudioInput {
+    let id: AudioDeviceID
+    let uid: String
+    let name: String
+    let transport: String  // bltn, blue, usb , virt…
+
+    static func all() -> [AudioInput] {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size) == noErr else { return [] }
+        var ids = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &ids) == noErr else { return [] }
+        return ids.compactMap { id in
+            guard inputChannels(id) > 0, let uid = string(id, kAudioDevicePropertyDeviceUID), let name = string(id, kAudioObjectPropertyName) else { return nil }
+            return AudioInput(id: id, uid: uid, name: name, transport: fourCC(id, kAudioDevicePropertyTransportType))
+        }
+    }
+
+    private static func inputChannels(_ id: AudioDeviceID) -> Int {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreamConfiguration, mScope: kAudioDevicePropertyScopeInput, mElement: kAudioObjectPropertyElementMain)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(id, &address, 0, nil, &size) == noErr, size > 0 else { return 0 }
+        let raw = UnsafeMutableRawPointer.allocate(byteCount: Int(size), alignment: MemoryLayout<AudioBufferList>.alignment)
+        defer { raw.deallocate() }
+        guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, raw) == noErr else { return 0 }
+        return UnsafeMutableAudioBufferListPointer(raw.assumingMemoryBound(to: AudioBufferList.self)).reduce(0) { $0 + Int($1.mNumberChannels) }
+    }
+
+    private static func string(_ id: AudioObjectID, _ selector: AudioObjectPropertySelector) -> String? {
+        var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var value: Unmanaged<CFString>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, &value) == noErr, let value else { return nil }
+        return value.takeRetainedValue() as String
+    }
+
+    static func fourCC(_ id: AudioObjectID, _ selector: AudioObjectPropertySelector) -> String {
+        var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var value: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, &value) == noErr else { return "?" }
+        return String(bytes: withUnsafeBytes(of: value.bigEndian, Array.init), encoding: .ascii) ?? "?"
+    }
+}
 
 /// Turns PCM in any format into what the voice socket takes: 16 kHz mono 16-bit little-endian.
 final class PCMConverter {
@@ -31,11 +78,15 @@ final class PCMConverter {
 final class Mic {
     var onChunk: ((Data) -> Void)?
     var onLevel: ((Float) -> Void)?
-    private let engine = AVAudioEngine()
-    private var running = false
+    private var engine: AVAudioEngine?
 
-    func start() throws {
+    /// Records from the input with this UID, or the system default when it's nil or not connected. A fresh engine each time, so it never holds on to a device that has since gone.
+    func start(device uid: String?) throws {
+        let engine = AVAudioEngine()
         let input = engine.inputNode
+        if let uid, var id = AudioInput.all().first(where: { $0.uid == uid })?.id, let unit = input.audioUnit {
+            AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &id, UInt32(MemoryLayout<AudioDeviceID>.size))
+        }
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, let converter = PCMConverter(from: format) else { throw MicError.noInput }
         input.installTap(onBus: 0, bufferSize: 4096, format: format) { [weak self] buffer, _ in
@@ -48,12 +99,20 @@ final class Mic {
         }
         engine.prepare()
         do { try engine.start() } catch { input.removeTap(onBus: 0); throw error }
-        running = true
+        self.engine = engine
+    }
+
+    /// The device the running engine records from, for the log.
+    var device: AudioDeviceID? {
+        guard let unit = engine?.inputNode.audioUnit else { return nil }
+        var id = AudioDeviceID(0)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        return AudioUnitGetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &id, &size) == noErr ? id : nil
     }
 
     func stop() {
-        guard running else { return }
-        running = false
+        guard let engine else { return }
+        self.engine = nil
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
     }

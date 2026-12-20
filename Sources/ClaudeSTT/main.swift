@@ -33,6 +33,12 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var lastTap: (id: String, at: Date)?
     private var ignoreRelease: String?
 
+    /// The chosen input's UID; nil follows the system default.
+    private var microphone: String? {
+        get { UserDefaults.standard.string(forKey: "microphone") }
+        set { UserDefaults.standard.set(newValue, forKey: "microphone") }
+    }
+
     private var showBubble: Bool {
         get { UserDefaults.standard.object(forKey: "showBubble") as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: "showBubble") }
@@ -162,7 +168,13 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         mic.onChunk = { [weak stt] in stt?.send($0) }
         mic.onLevel = { [weak self] in self?.bubble.setLevel($0) }
         do {
-            try mic.start()
+            try mic.start(device: microphone)
+            if let used = mic.device {
+                // The kind of device (bltn, blue, usb …), never its name, which often has the owner's in it.
+                let kind = AudioInput.fourCC(used, kAudioDevicePropertyTransportType)
+                let which = microphone == nil ? "system default" : AudioInput.all().first { $0.id == used }?.uid == microphone ? "chosen" : "default, chosen one not connected"
+                Logger().notice("mic: \(kind, privacy: .public), \(which, privacy: .public)")
+            }
         } catch {
             stt.cancel()
             failed(error.localizedDescription, refused: false)
@@ -321,6 +333,19 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(row)
         }
         menu.addItem(.separator())
+        let inputs = AudioInput.all()
+        let chosen = inputs.contains { $0.uid == microphone } ? microphone : nil
+        let mics = NSMenu()
+        for (title, uid) in [("System Default", nil)] + inputs.map({ ($0.name, Optional($0.uid)) }) {
+            let row = item(title, #selector(pickMicrophone(_:)))
+            row.representedObject = uid
+            row.state = uid == chosen ? .on : .off
+            mics.addItem(row)
+            if uid == nil && !inputs.isEmpty { mics.addItem(.separator()) }
+        }
+        let micItem = NSMenuItem(title: "Microphone", action: nil, keyEquivalent: "")
+        micItem.submenu = mics
+        menu.addItem(micItem)
         menu.addItem(item("claude-proxy…", #selector(editProxy), detail: Endpoint.base))
         menu.addItem(.separator())
         if !CGPreflightPostEventAccess() {
@@ -371,6 +396,11 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             self.idle(after: 0)
         }
+    }
+
+    /// Takes effect from the next dictation. A chosen mic that's unplugged falls back to the default until it's back.
+    @objc private func pickMicrophone(_ sender: NSMenuItem) {
+        microphone = sender.representedObject as? String
     }
 
     @objc private func editProxy() {

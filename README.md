@@ -33,6 +33,8 @@ Since it only watches, a shortcut still does its usual job too: Mouse Button 4 a
 
 To change a shortcut, choose **Hold to Talk…** or **Hands-free…** in the menu, then press the key or mouse button you want. It can be any key, modifier or mouse button except the left and right buttons, and both can be the same key: hold it to talk, double-tap it for hands-free. **Show Bubble** hides the bubble; it then appears only while you dictate.
 
+**Microphone** picks the input. **System Default** follows macOS, which switches to Bluetooth headphones when they connect; pick the built-in mic instead to keep using it, which also leaves the headphones' playback in full quality. If the chosen mic isn't connected, the system default is used until it's back.
+
 ## Where claude-proxy runs
 
 By default claude-stt connects to `ws://127.0.0.1:7777`. To use another port or another machine, choose **claude-proxy…** in the menu and enter its address:
