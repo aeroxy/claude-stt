@@ -85,10 +85,17 @@ final class BubbleView: NSView {
 
     let discFrame = NSRect(x: (side - disc) / 2, y: (side - disc) / 2, width: disc, height: disc)
 
-    private let base = CALayer(), figure = CALayer(), bot = CAShapeLayer(), eyes = CAShapeLayer()
+    private let base = CALayer(), figure = CALayer(), bot = CAShapeLayer(), eyes = CAShapeLayer(), zs = CAShapeLayer()
     private let ring = CAShapeLayer(), spin = CAShapeLayer(), badge = CALayer(), dot = CALayer()
     private var dragStart: (mouse: NSPoint, origin: NSPoint)?
     private var dragged = false
+
+    // The bot's own life while it isn't listening.
+    private var routine: Timer?, nextFidget: Timer?
+    private var sleeping = false
+    private var lastPoke = Date()
+    private var resting: Bool { state == .idle || state == .offline }
+    private var still: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
     init() {
         super.init(frame: NSRect(x: 0, y: 0, width: Self.side, height: Self.side))
@@ -122,12 +129,15 @@ final class BubbleView: NSView {
 
         // 16 x 10 pixels at 1.5pt each
         figure.frame = CGRect(x: d.midX - 12, y: d.midY - 7.5, width: 24, height: 15)
-        bot.path = Pixels.path(Pixels.bot, unit: 1.5, rows: 10)
         bot.fillColor = Palette.orange.cgColor
-        eyes.path = Pixels.path(Pixels.eyes, unit: 1.5, rows: 10)
         eyes.fillColor = Palette.ink.cgColor
-        figure.addSublayer(bot)
-        figure.addSublayer(eyes)
+        zs.fillColor = Palette.paper.withAlphaComponent(0.9).cgColor
+        zs.shadowColor = NSColor.black.cgColor
+        zs.shadowOpacity = 0.5
+        zs.shadowRadius = 1.5
+        zs.shadowOffset = .zero
+        for layer in [bot, eyes, zs] { figure.addSublayer(layer) }
+        render(Pose())
 
         badge.frame = CGRect(x: d.maxX - 15, y: d.minY - 5, width: 20, height: 20)
         badge.cornerRadius = 10
@@ -149,6 +159,7 @@ final class BubbleView: NSView {
 
         for layer in [base, ring, spin, figure, badge, dot] { self.layer!.addSublayer(layer) }
         apply()
+        fidgetLater(1.5, Routine.wave)  // hello
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -195,6 +206,96 @@ final class BubbleView: NSView {
         } else if state != .finishing {
             spin.removeAnimation(forKey: "spin")
         }
+
+        if !resting {
+            routine?.invalidate()
+            routine = nil
+            nextFidget?.invalidate()
+            sleeping = false
+            lastPoke = Date()
+            render(Pose())
+        } else if routine == nil, nextFidget?.isValid != true {
+            fidgetLater()
+        }
+    }
+
+    // MARK: The bot's idle life
+
+    private func render(_ pose: Pose) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        bot.path = Pixels.path(pose.body, unit: 1.5, rows: 10)
+        eyes.path = Pixels.path(pose.eyes, unit: 1.5, rows: 10)
+        zs.path = Pixels.path(pose.extras, unit: 1.5, rows: 10)
+        CATransaction.commit()
+    }
+
+    /// Plays `frames` once and goes back to idling, or loops them until something else plays.
+    private func play(_ frames: Routine.Frames, looping: Bool = false) {
+        routine?.invalidate()
+        nextFidget?.invalidate()
+        var i = 0
+        func show() {
+            render(frames[i].0)
+            routine = after(Double(frames[i].1) / 12) { [weak self] in
+                guard let self else { return }
+                i += 1
+                if i < frames.count {
+                    show()
+                } else if looping {
+                    i = 0
+                    show()
+                } else {
+                    self.routine = nil
+                    self.render(Pose())
+                    self.fidgetLater()
+                }
+            }
+        }
+        show()
+    }
+
+    /// Something random every few seconds while resting, or asleep after a minute untouched.
+    private func fidgetLater(_ delay: Double = .random(in: 2.5...7), _ next: Routine.Frames? = nil) {
+        nextFidget?.invalidate()
+        guard resting, !still else { return }
+        nextFidget = after(delay) { [weak self] in
+            guard let self, self.resting, self.routine == nil else { return }
+            if self.window?.isVisible != true { self.fidgetLater(); return }
+            if Date().timeIntervalSince(self.lastPoke) > 60 {
+                self.sleeping = true
+                self.play(Routine.sleep, looping: true)
+            } else {
+                self.play(next ?? Routine.fidgets.randomElement()!)
+            }
+        }
+    }
+
+    /// Someone's around: wakes it if it was asleep.
+    private func poke() {
+        lastPoke = Date()
+        guard sleeping, resting else { return }
+        sleeping = false
+        play(Routine.wake)
+    }
+
+    /// On the common run loop modes, so it keeps moving while a menu is open.
+    private func after(_ seconds: Double, _ work: @escaping () -> Void) -> Timer {
+        let timer = Timer(timeInterval: seconds, repeats: false) { _ in work() }
+        RunLoop.main.add(timer, forMode: .common)
+        return timer
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: discFrame, options: [.mouseEnteredAndExited, .activeAlways], owner: self))
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        let wasAsleep = sleeping
+        poke()
+        if !wasAsleep, resting, routine == nil, !still { play(Routine.wave) }
     }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -206,6 +307,7 @@ final class BubbleView: NSView {
     override func mouseDown(with event: NSEvent) {
         dragStart = (NSEvent.mouseLocation, window?.frame.origin ?? .zero)
         dragged = false
+        poke()
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -213,13 +315,23 @@ final class BubbleView: NSView {
         let now = NSEvent.mouseLocation
         let dx = now.x - start.mouse.x, dy = now.y - start.mouse.y
         if !dragged && hypot(dx, dy) < 3 { return }
+        if !dragged {
+            sleeping = false
+            if resting && !still { play(Routine.dangle, looping: true) }
+        }
         dragged = true
+        lastPoke = Date()
         window.setFrameOrigin(NSPoint(x: start.origin.x + dx, y: start.origin.y + dy))
         onDrag?()
     }
 
     override func mouseUp(with event: NSEvent) {
-        if dragged { onDrop?() } else { onClick?() }
+        if dragged {
+            if resting && !still { play(Routine.land) }  // lands where it was dropped, no flying home
+            onDrop?()
+        } else {
+            onClick?()
+        }
         dragStart = nil
     }
 
