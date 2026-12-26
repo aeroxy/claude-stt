@@ -1,0 +1,125 @@
+package wtf.oops.aero.claudestt
+
+import android.app.Application
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import wtf.oops.aero.claudestt.core.Link
+import wtf.oops.aero.claudestt.core.MacLink
+import wtf.oops.aero.claudestt.core.MacMode
+import wtf.oops.aero.claudestt.core.Pairing
+
+/** The pairing, the connection and the recording, for the screen to show. Everything here runs on the main thread. */
+class Dictation(app: Application) : AndroidViewModel(app) {
+    enum class Phase {
+        READY,
+        RECORDING,
+        ENDING,  // told to finish: the tail is still going out, or the Mac hasn't said it's done listening
+    }
+
+    enum class MicProblem { NOT_ALLOWED, UNAVAILABLE }
+
+    private val prefs = app.getSharedPreferences("pairing", Context.MODE_PRIVATE)
+    private val main = Handler(Looper.getMainLooper())
+
+    var pairing by mutableStateOf(load())
+        private set
+    var link by mutableStateOf<Link>(Link.Connecting)
+        private set
+    var phase by mutableStateOf(Phase.READY)
+        private set
+    var level by mutableFloatStateOf(0f)
+        private set
+    var micProblem by mutableStateOf<MicProblem?>(null)
+
+    private var mac: MacLink? = null
+    private var links = 0
+    private var recorder: Recorder? = null
+    private var startId = 0
+
+    fun pair(new: Pairing) {
+        prefs.edit().putString("host", new.host).putInt("port", new.port).putString("code", new.code).apply()
+        pairing = new
+        disconnect()
+        connect()
+    }
+
+    /** Stays connected while the app is on screen, so a tap starts right away. */
+    fun connect() {
+        val pairing = pairing ?: return
+        if (mac != null) return
+        val current = ++links
+        link = Link.Connecting
+        mac = MacLink(pairing) { main.post { if (current == links) heard(it) } }
+    }
+
+    /** If a dictation is going, the Mac finishes it with what it has heard. */
+    fun disconnect() {
+        links++
+        mac?.close()
+        mac = null
+        reset()
+    }
+
+    /** What clicking the bubble on the Mac does: starts a dictation, or finishes the one that's going. */
+    fun tap() {
+        val mac = mac ?: return
+        val connected = link as? Link.Connected ?: return
+        when (phase) {
+            Phase.RECORDING -> {
+                phase = Phase.ENDING
+                recorder?.stop()
+            }
+            Phase.ENDING -> Unit
+            Phase.READY -> when (connected.mode) {
+                MacMode.IDLE -> record(mac)
+                MacMode.LISTENING -> mac.finish()  // it was started on the Mac
+                MacMode.FINISHING -> Unit
+            }
+        }
+    }
+
+    private fun record(mac: MacLink) {
+        val new = Recorder.open()
+        micProblem = if (new == null) MicProblem.UNAVAILABLE else null
+        if (new == null) return
+        startId = startId % 255 + 1
+        mac.start(startId)
+        new.start(
+            onChunk = { pcm, loudness ->
+                mac.audio(pcm)
+                main.post { if (recorder === new) level = loudness }
+            },
+            onEnd = mac::finish,
+        )
+        recorder = new
+        phase = Phase.RECORDING
+    }
+
+    private fun heard(new: Link) {
+        link = new
+        // The Mac can end it too: with the shortcut, a click, Esc or an error.
+        val listening = new is Link.Connected && (new.startId != startId || new.mode == MacMode.LISTENING)
+        if (phase != Phase.READY && !listening) reset()
+    }
+
+    private fun reset() {
+        recorder?.abort()
+        recorder = null
+        phase = Phase.READY
+        level = 0f
+    }
+
+    private fun load(): Pairing? {
+        val host = prefs.getString("host", null) ?: return null
+        val code = prefs.getString("code", null) ?: return null
+        return Pairing(host, prefs.getInt("port", Pairing.DEFAULT_PORT), code)
+    }
+
+    override fun onCleared() = disconnect()
+}

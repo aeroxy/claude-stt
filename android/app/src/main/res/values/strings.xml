@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">claude-stt</string>
+    <string name="action_back">Back</string>
+
+    <!-- Talking -->
+    <string name="connecting">Connecting…</string>
+    <string name="ready">Tap to talk</string>
+    <string name="ready_hint">The text goes where you\'re typing on your Mac.</string>
+    <string name="listening">Listening…</string>
+    <string name="listening_hint">Tap to finish.</string>
+    <string name="mac_listening">Your Mac is listening</string>
+    <string name="finishing">Finishing…</string>
+    <string name="unreachable">Can\'t reach your Mac</string>
+    <string name="unreachable_hint">Still trying %1$s. Check that claude-stt is running there with Phone turned on, and that both are on the same network.</string>
+    <string name="wrong_code">That code doesn\'t match</string>
+    <string name="wrong_code_hint">Your Mac makes a new code each time Phone is turned on.</string>
+    <string name="mic_not_allowed">claude-stt can\'t hear you without the microphone. Allow it in Android\'s settings for this app.</string>
+    <string name="mic_unavailable">Couldn\'t start the microphone. Another app may be using it.</string>
+
+    <!-- Pairing -->
+    <string name="pair_title">Connect to your Mac</string>
+    <string name="pair_body">On your Mac, choose Phone… in the claude-stt menu and turn it on. Then type in what it shows.</string>
+    <string name="pair_address">Address</string>
+    <string name="pair_code">Code</string>
+    <string name="pair_connect">Connect</string>
+</resources>
