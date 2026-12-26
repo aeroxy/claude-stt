@@ -96,6 +96,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.balloon.show(problem, .error)
             self.idle(after: 4)
         }
+        virtualMic.restoreInput()
         phones.resume { [unowned self] problem in if let problem { self.phones.onError?(problem) } }
 
         AVCaptureDevice.requestAccess(for: .audio) { _ in }
@@ -115,6 +116,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         probe()
     }
+
+    func applicationWillTerminate(_ notification: Notification) { virtualMic.stop() }
 
     // MARK: Gestures
 

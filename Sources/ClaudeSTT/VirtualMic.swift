@@ -1,7 +1,7 @@
 import AVFoundation
 import os
 
-/// Plays the phone's audio into BlackHole, a virtual device that hands whatever is played to it back as an input. So any app can use the phone by picking "BlackHole 2ch" as its microphone.
+/// Plays the phone's audio into BlackHole, a virtual device that hands whatever is played to it back as an input. It's also the Mac's default input meanwhile, so apps that don't let people pick a microphone hear the phone too.
 final class VirtualMic {
     /// The phone sends 48 kHz mono 16-bit little-endian. That's more than dictation needs, but calls and recordings are for people. It goes to both of BlackHole's channels.
     private static let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2)!
@@ -39,13 +39,20 @@ final class VirtualMic {
         }
     }
 
+    private static let uid = "BlackHole2ch_UID"
     private let waiting = OSAllocatedUnfairLock(initialState: Waiting())
     private var unit: AUAudioUnit?
+
+    /// The default input that BlackHole took the place of. Saved, so it can be put back after a crash too.
+    private var replaced: String? {
+        get { UserDefaults.standard.string(forKey: "replacedInput") }
+        set { UserDefaults.standard.set(newValue, forKey: "replacedInput") }
+    }
 
     /// Nil, or why it can't.
     func start() -> String? {
         stop()
-        guard let device = AudioInput.all().first(where: { $0.uid == "BlackHole2ch_UID" }) else {
+        guard let device = AudioInput.all().first(where: { $0.uid == Self.uid }) else {
             return "To use the phone as a microphone, install BlackHole 2ch on your Mac"
         }
         waiting.withLock { $0 = Waiting() }
@@ -60,6 +67,10 @@ final class VirtualMic {
             try unit.allocateRenderResources()
             try unit.startHardware()
             self.unit = unit
+            if let current = AudioInput.all().first(where: { $0.id == AudioInput.defaultID }), current.uid != Self.uid {
+                replaced = current.uid
+                AudioInput.defaultID = device.id
+            }
             return nil
         } catch {
             return "Can't play into BlackHole: \(error.localizedDescription)"
@@ -70,6 +81,18 @@ final class VirtualMic {
         unit?.stopHardware()
         unit?.deallocateRenderResources()
         unit = nil
+        restoreInput()
+    }
+
+    /// Also for when the app starts, in case it didn't get to do this the last time.
+    func restoreInput() {
+        guard let uid = replaced else { return }
+        replaced = nil
+        let inputs = AudioInput.all()
+        // If it isn't BlackHole anymore, someone has picked another one since.
+        guard inputs.contains(where: { $0.uid == Self.uid && $0.id == AudioInput.defaultID }) else { return }
+        // A Bluetooth one may have gone meanwhile, and BlackHole would leave the Mac deaf.
+        if let input = inputs.first(where: { $0.uid == uid }) ?? inputs.first(where: { $0.uid != Self.uid }) { AudioInput.defaultID = input.id }
     }
 
     func play(_ pcm: Data) {
