@@ -3,6 +3,7 @@
 package wtf.oops.aero.claudestt.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -26,6 +27,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import wtf.oops.aero.claudestt.Dictation
 import wtf.oops.aero.claudestt.Dictation.MicProblem
 import wtf.oops.aero.claudestt.Dictation.Phase
@@ -144,6 +147,14 @@ private fun PairScreen(current: Pairing?, onBack: (() -> Unit)?, onPair: (Pairin
     }
     var code by rememberSaveable { mutableStateOf(current?.code.orEmpty()) }
     val pairing = Pairing.of(address, code)
+    var notOurs by rememberSaveable { mutableStateOf(false) }
+    val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
+        val text = result.contents ?: return@rememberLauncherForActivityResult  // backed out
+        val scanned = Pairing.fromQr(text)
+        notOurs = scanned == null
+        scanned?.let(onPair)
+    }
+    val prompt = stringResource(R.string.scan_prompt)
     Scaffold(
         topBar = {
             TopAppBar(
@@ -163,6 +174,17 @@ private fun PairScreen(current: Pairing?, onBack: (() -> Unit)?, onPair: (Pairin
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(stringResource(R.string.pair_body), style = MaterialTheme.typography.bodyMedium)
+            Button(
+                onClick = {
+                    scanner.launch(
+                        ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt(prompt).setBeepEnabled(false).setOrientationLocked(false),
+                    )
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(stringResource(R.string.scan)) }
+            if (notOurs) Text(stringResource(R.string.scan_not_ours), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+            HorizontalDivider()
+            Text(stringResource(R.string.pair_type), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(
                 value = address,
                 onValueChange = { address = it },
@@ -181,7 +203,7 @@ private fun PairScreen(current: Pairing?, onBack: (() -> Unit)?, onPair: (Pairin
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false),
                 modifier = Modifier.fillMaxWidth(),
             )
-            Button(onClick = { pairing?.let(onPair) }, enabled = pairing != null) { Text(stringResource(R.string.pair_connect)) }
+            OutlinedButton(onClick = { pairing?.let(onPair) }, enabled = pairing != null) { Text(stringResource(R.string.pair_connect)) }
         }
     }
 }

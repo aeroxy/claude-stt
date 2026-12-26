@@ -14,13 +14,17 @@
     <string name="unreachable">Can\'t reach your Mac</string>
     <string name="unreachable_hint">Still trying %1$s. Check that claude-stt is running there with Phone turned on, and that both are on the same network.</string>
     <string name="wrong_code">That code doesn\'t match</string>
-    <string name="wrong_code_hint">Your Mac makes a new code each time Phone is turned on.</string>
+    <string name="wrong_code_hint">Your Mac makes a new code each time Phone is turned on. Scan the current one.</string>
     <string name="mic_not_allowed">claude-stt can\'t hear you without the microphone. Allow it in Android\'s settings for this app.</string>
     <string name="mic_unavailable">Couldn\'t start the microphone. Another app may be using it.</string>
 
     <!-- Pairing -->
     <string name="pair_title">Connect to your Mac</string>
-    <string name="pair_body">On your Mac, choose Phone… in the claude-stt menu and turn it on. Then type in what it shows.</string>
+    <string name="pair_body">On your Mac, choose Phone… in the claude-stt menu and turn it on. Then scan the QR code it shows.</string>
+    <string name="scan">Scan QR code</string>
+    <string name="scan_prompt">Point at the QR code on your Mac</string>
+    <string name="scan_not_ours">That isn\'t the QR code claude-stt shows on your Mac.</string>
+    <string name="pair_type">Or type in what\'s below it.</string>
     <string name="pair_address">Address</string>
     <string name="pair_code">Code</string>
     <string name="pair_connect">Connect</string>

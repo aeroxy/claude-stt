@@ -67,6 +67,9 @@ class Dictation(app: Application) : AndroidViewModel(app) {
         reset()
     }
 
+    /** Whether a tap would start a recording, which needs the microphone. */
+    val tapRecords get() = phase == Phase.READY && (link as? Link.Connected)?.mode == MacMode.IDLE
+
     /** What clicking the bubble on the Mac does: starts a dictation, or finishes the one that's going. */
     fun tap() {
         val mac = mac ?: return
@@ -79,7 +82,7 @@ class Dictation(app: Application) : AndroidViewModel(app) {
             Phase.ENDING -> Unit
             Phase.READY -> when (connected.mode) {
                 MacMode.IDLE -> record(mac)
-                MacMode.BUSY -> mac.finish()  // it was started on the Mac
+                MacMode.BUSY -> mac.finish()  // it was started elsewhere
                 MacMode.LISTENING, MacMode.FINISHING -> Unit
             }
         }
@@ -91,12 +94,17 @@ class Dictation(app: Application) : AndroidViewModel(app) {
         if (new == null) return
         startId = startId % 255 + 1
         mac.start(startId)
+        // By way of the main thread, so nothing from a recording that was reset reaches the next one.
         new.start(
             onChunk = { pcm, loudness ->
-                mac.audio(pcm)
-                main.post { if (recorder === new) level = loudness }
+                main.post {
+                    if (recorder === new) {
+                        mac.audio(pcm)
+                        level = loudness
+                    }
+                }
             },
-            onEnd = mac::finish,
+            onEnd = { main.post { if (recorder === new) mac.finish() } },
         )
         recorder = new
         phase = Phase.RECORDING

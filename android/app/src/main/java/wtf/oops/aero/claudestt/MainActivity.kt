@@ -36,7 +36,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun tap() {
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+        if (!dictation.tapRecords || checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             dictation.tap()
         } else {
             micConsent.launch(Manifest.permission.RECORD_AUDIO)

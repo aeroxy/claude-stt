@@ -77,7 +77,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if self.mode != .idle && self.mode != .finishing { self.cancel() }
         }
 
-        phones.onStart = { [unowned self] in if self.mode == .idle { self.start(.handsFree, fromPhone: true) } }
+        phones.onStart = { [unowned self] in self.start(.handsFree, fromPhone: true) }
         phones.onAudio = { [unowned self] in
             guard self.fromPhone, let stt = self.stt else { return }
             stt.send($0)
@@ -184,10 +184,12 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let stt = Transcriber()
         stt.onText = { [weak self] in self?.update($0) }
         stt.onError = { [weak self] message, refused in self?.failed(message, refused: refused) }
-        mic.onChunk = { [weak stt] in stt?.send($0) }
-        mic.onLevel = { [weak self] in self?.bubble.setLevel($0) }
         do {
-            if !fromPhone { try mic.start(device: microphone) }
+            if !fromPhone {
+                mic.onChunk = { [weak stt] in stt?.send($0) }
+                mic.onLevel = { [weak self] in self?.bubble.setLevel($0) }
+                try mic.start(device: microphone)
+            }
             if let used = mic.device {
                 // The kind of device (bltn, blue, usb …), never its name, which often has the owner's in it.
                 let kind = AudioInput.fourCC(used, kAudioDevicePropertyTransportType)
@@ -458,12 +460,12 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         probe()
     }
 
-    /// Turns the phone on, or shows what to type into it.
+    /// Turns the phone on, or shows the QR code for it to scan.
     @objc private func setUpPhone() {
         if phones.code == nil {
             let alert = NSAlert()
             alert.messageText = "Dictate from your Android phone?"
-            alert.informativeText = "claude-stt will accept connections from your network on port \(PhoneServer.port), only from a phone that has the code it shows you next."
+            alert.informativeText = "claude-stt will accept connections from your network on port \(PhoneServer.port), only from a phone that has scanned the QR code it shows you next."
             alert.addButton(withTitle: "Turn On")
             alert.addButton(withTitle: "Cancel")
             NSApp.activate()
@@ -478,18 +480,40 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func showPairing(_ problem: String?) {
         guard let code = phones.code else { return }
+        let address = PhoneServer.addresses.first
+        let problem = problem ?? (address == nil ? "This Mac isn't on a network." : nil)
         let alert = NSAlert()
-        alert.messageText = problem == nil ? "Type these into claude-stt on your phone" : "Your phone can't connect"
+        alert.messageText = problem == nil ? "Scan this with claude-stt on your phone" : "Your phone can't connect"
         alert.informativeText = problem ?? "The phone has to be on the same network as this Mac. Turning this off and on again makes a new code."
-        let addresses = PhoneServer.addresses
-        let label = NSTextField(wrappingLabelWithString: "Address  \(addresses.isEmpty ? "no network" : addresses.joined(separator: " or "))\nCode     \(PairingCode.grouped(code))")
-        label.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
-        label.frame = NSRect(origin: .zero, size: label.sizeThatFits(NSSize(width: 320, height: 200)))
-        if problem == nil { alert.accessoryView = label }
+        if problem == nil, let address { alert.accessoryView = pairingView(address, code) }
         alert.addButton(withTitle: "Done")
         alert.addButton(withTitle: "Turn Off")
         NSApp.activate()
         if alert.runModal() == .alertSecondButtonReturn { phones.turnOff() }
+    }
+
+    /// The QR code, with the same thing below it for typing.
+    private func pairingView(_ address: String, _ code: String) -> NSView {
+        let side: CGFloat = 200
+        let filter = CIFilter(name: "CIQRCodeGenerator", parameters: ["inputMessage": Data("claude-stt://\(address):\(PhoneServer.port)/\(code)".utf8)])!
+        let qr = NSCIImageRep(ciImage: filter.outputImage!)
+        let image = NSImageView(image: NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
+            NSColor.white.setFill()  // scanners need the light margin, in dark mode too
+            rect.fill()
+            NSGraphicsContext.current?.imageInterpolation = .none
+            return qr.draw(in: rect.insetBy(dx: 14, dy: 14))
+        })
+        let label = NSTextField(labelWithString: "\(address)\n\(PairingCode.grouped(code))")
+        label.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+        label.textColor = .secondaryLabelColor
+        label.alignment = .center
+        label.isSelectable = true
+        let view = NSView(frame: NSRect(x: 0, y: 0, width: side, height: side + 38))
+        image.frame = NSRect(x: 0, y: 38, width: side, height: side)
+        label.frame = NSRect(x: 0, y: 0, width: side, height: 30)
+        view.addSubview(image)
+        view.addSubview(label)
+        return view
     }
 
     /// Input Monitoring: watching keys and buttons, to notice the shortcuts.
