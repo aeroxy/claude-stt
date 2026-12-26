@@ -33,6 +33,9 @@ class Dictation(app: Application) : AndroidViewModel(app) {
         private set
     var mode by mutableStateOf(Mode.entries.firstOrNull { it.name == prefs.getString("mode", null) } ?: Mode.TRANSCRIBE)
         private set
+    /** The mode of the last recording, which is what [Link.Connected.message] is about. */
+    var tried by mutableStateOf<Mode?>(null)
+        private set
     var phase by mutableStateOf(Phase.READY)
         private set
     var level by mutableFloatStateOf(0f)
@@ -101,7 +104,9 @@ class Dictation(app: Application) : AndroidViewModel(app) {
         micProblem = if (new == null) MicProblem.UNAVAILABLE else null
         if (new == null) return
         startId = startId % 255 + 1
-        if (mode == Mode.MICROPHONE) mac.stream(startId) else mac.start(startId)
+        val microphone = mode == Mode.MICROPHONE
+        tried = mode
+        if (microphone) mac.stream(startId) else mac.start(startId)
         // By way of the main thread, so nothing from a recording that was reset reaches the next one.
         new.start(
             onChunk = { pcm, loudness ->
@@ -112,7 +117,7 @@ class Dictation(app: Application) : AndroidViewModel(app) {
                     }
                 }
             },
-            onEnd = { main.post { if (recorder === new) mac.finish() } },
+            onEnd = { main.post { if (recorder === new) if (microphone) mac.stopStream() else mac.finish() } },
         )
         recorder = new
         phase = Phase.RECORDING

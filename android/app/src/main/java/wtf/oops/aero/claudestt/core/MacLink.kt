@@ -87,8 +87,10 @@ class MacLink(private val pairing: Pairing, private val onLink: (Link) -> Unit) 
     /** Starts a dictation. [id] is 1 to 255 and comes back in [Link.Connected.startId]. */
     fun start(id: Int) = send(byteArrayOf(START, id.toByte()))
 
-    /** Makes this phone the Mac's microphone, until [finish]. [id] is as for [start]. */
+    /** Makes this phone the Mac's microphone, until [stopStream]. [id] is as for [start]. */
     fun stream(id: Int) = send(byteArrayOf(STREAM, id.toByte()))
+
+    fun stopStream() = send(byteArrayOf(STOP_STREAM))
 
     /** Mono 16-bit little-endian PCM: 16 kHz for a dictation, 48 kHz as the microphone. */
     fun audio(pcm: ByteArray) = send(byteArrayOf(AUDIO) + pcm)
@@ -146,12 +148,13 @@ class MacLink(private val pairing: Pairing, private val onLink: (Link) -> Unit) 
     }
 
     private companion object {
-        val MAGIC = "CST1".toByteArray()
+        val MAGIC = "CST2".toByteArray()
         const val STILL_HERE: Byte = 0
         const val START: Byte = 1
         const val AUDIO: Byte = 2
         const val FINISH: Byte = 3
         const val STREAM: Byte = 4
+        const val STOP_STREAM: Byte = 5
         const val BEAT_MS = 2_000L
         const val PATIENCE_MS = 6_000
     }
