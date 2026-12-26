@@ -20,7 +20,7 @@ class Recorder private constructor(private val record: AudioRecord) {
             var tail = TAIL_CHUNKS
             while (!aborted) {
                 val count = record.read(buffer, 0, buffer.size)
-                if (count <= 0) break
+                if (count <= 0 || aborted) break
                 val chunk = buffer.copyOf(count)
                 onChunk(chunk, level(chunk))
                 if (stopping && tail-- == 0) break

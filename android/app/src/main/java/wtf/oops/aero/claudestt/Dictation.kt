@@ -51,6 +51,7 @@ class Dictation(app: Application) : AndroidViewModel(app) {
 
     /** Stays connected while the app is on screen, so a tap starts right away. */
     fun connect() {
+        micProblem = null  // it may have been put right while the app was off the screen
         val pairing = pairing ?: return
         if (mac != null) return
         val current = ++links
@@ -78,8 +79,8 @@ class Dictation(app: Application) : AndroidViewModel(app) {
             Phase.ENDING -> Unit
             Phase.READY -> when (connected.mode) {
                 MacMode.IDLE -> record(mac)
-                MacMode.LISTENING -> mac.finish()  // it was started on the Mac
-                MacMode.FINISHING -> Unit
+                MacMode.BUSY -> mac.finish()  // it was started on the Mac
+                MacMode.LISTENING, MacMode.FINISHING -> Unit
             }
         }
     }
@@ -103,7 +104,7 @@ class Dictation(app: Application) : AndroidViewModel(app) {
 
     private fun heard(new: Link) {
         link = new
-        // The Mac can end it too: with the shortcut, a click, Esc or an error.
+        // The Mac can end it too: with the shortcut, a click, Esc or an error. Or it never began, because the Mac was busy.
         val listening = new is Link.Connected && (new.startId != startId || new.mode == MacMode.LISTENING)
         if (phase != Phase.READY && !listening) reset()
     }
