@@ -72,6 +72,7 @@ final class Mic {
     static let format = AudioStreamBasicDescription(mSampleRate: 16000, mFormatID: kAudioFormatLinearPCM, mFormatFlags: kLinearPCMFormatFlagIsSignedInteger | kLinearPCMFormatFlagIsPacked, mBytesPerPacket: 2, mFramesPerPacket: 1, mBytesPerFrame: 2, mChannelsPerFrame: 1, mBitsPerChannel: 16, mReserved: 0)
     private static let chunkBytes: UInt32 = 2560  // 80 ms
 
+    /// Set these before starting.
     var onChunk: ((Data) -> Void)?
     var onLevel: ((Float) -> Void)?
     /// The device it started on, for the log.
@@ -84,22 +85,24 @@ final class Mic {
         stop()
         var format = Self.format
         var new: AudioQueueRef?
-        AudioQueueNewInputWithDispatchQueue(&new, &format, 0, delivery) { [weak self] queue, buffer, _, _, _ in
+        let onChunk = onChunk, onLevel = onLevel  // what's still on its way after stopping belongs to this recording, not to the next one
+        AudioQueueNewInputWithDispatchQueue(&new, &format, 0, delivery) { queue, buffer, _, _, _ in
             let data = Data(bytes: buffer.pointee.mAudioData, count: Int(buffer.pointee.mAudioDataByteSize))
             AudioQueueEnqueueBuffer(queue, buffer, 0, nil)
+            guard !data.isEmpty else { return }
             let level = Self.level(pcm: data)
             DispatchQueue.main.async {
-                self?.onLevel?(level)
-                if !data.isEmpty { self?.onChunk?(data) }  // also right after stopping, so the end isn't cut off
+                onLevel?(level)
+                onChunk?(data)
             }
         }
         guard let new else { throw MicError.noInput }
         queue = new
         device = AudioInput.defaultID
         if let uid, let chosen = AudioInput.all().first(where: { $0.uid == uid }) {
-            device = chosen.id
             var uid = uid as CFString
-            withUnsafePointer(to: &uid) { _ = AudioQueueSetProperty(new, kAudioQueueProperty_CurrentDevice, $0, UInt32(MemoryLayout<CFString>.size)) }
+            let set = withUnsafePointer(to: &uid) { AudioQueueSetProperty(new, kAudioQueueProperty_CurrentDevice, $0, UInt32(MemoryLayout<CFString>.size)) }
+            if set == noErr { device = chosen.id }
         }
         for _ in 0..<5 {
             var buffer: AudioQueueBufferRef?
