@@ -22,7 +22,7 @@
     <string name="pair_title">Connect to your Mac</string>
     <string name="pair_body">On your Mac, choose Phone… in the claude-stt menu and turn it on. Then scan the QR code it shows.</string>
     <string name="scan">Scan QR code</string>
-    <string name="scan_prompt">Point at the QR code on your Mac</string>
+    <string name="scan_no_camera">Scanning needs the camera. Allow it in Android\'s settings for this app, or type in the code.</string>
     <string name="scan_not_ours">That isn\'t the QR code claude-stt shows on your Mac.</string>
     <string name="pair_type">Or type in what\'s below it.</string>
     <string name="pair_address">Address</string>
