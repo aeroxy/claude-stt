@@ -480,22 +480,21 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func showPairing(_ problem: String?) {
         guard let code = phones.code else { return }
-        let address = PhoneServer.addresses.first
-        let problem = problem ?? (address == nil ? "This Mac isn't on a network." : nil)
+        let addresses = PhoneServer.addresses
         let alert = NSAlert()
         alert.messageText = problem == nil ? "Scan this with claude-stt on your phone" : "Your phone can't connect"
-        alert.informativeText = problem ?? "The phone has to be on the same network as this Mac. Turning this off and on again makes a new code."
-        if problem == nil, let address { alert.accessoryView = pairingView(address, code) }
+        alert.informativeText = problem ?? (addresses.isEmpty ? "This Mac isn't on a network, so only a phone on a USB cable with adb reverse can connect." : "The phone has to be on the same network as this Mac.") + " Turning this off and on again makes a new code."
+        if problem == nil { alert.accessoryView = pairingView(addresses.isEmpty ? ["127.0.0.1"] : addresses, code) }
         alert.addButton(withTitle: "Done")
         alert.addButton(withTitle: "Turn Off")
         NSApp.activate()
         if alert.runModal() == .alertSecondButtonReturn { phones.turnOff() }
     }
 
-    /// The QR code, with the same thing below it for typing.
-    private func pairingView(_ address: String, _ code: String) -> NSView {
+    /// The QR code, with the same thing below it for typing, and any other addresses this Mac has.
+    private func pairingView(_ addresses: [String], _ code: String) -> NSView {
         let side: CGFloat = 200
-        let filter = CIFilter(name: "CIQRCodeGenerator", parameters: ["inputMessage": Data("claude-stt://\(address):\(PhoneServer.port)/\(code)".utf8)])!
+        let filter = CIFilter(name: "CIQRCodeGenerator", parameters: ["inputMessage": Data("claude-stt://\(addresses[0]):\(PhoneServer.port)/\(code)".utf8)])!
         let qr = NSCIImageRep(ciImage: filter.outputImage!)
         let image = NSImageView(image: NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
             NSColor.white.setFill()  // scanners need the light margin, in dark mode too
@@ -503,7 +502,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             NSGraphicsContext.current?.imageInterpolation = .none
             return qr.draw(in: rect.insetBy(dx: 14, dy: 14))
         })
-        let label = NSTextField(labelWithString: "\(address)\n\(PairingCode.grouped(code))")
+        let label = NSTextField(labelWithString: "\(addresses.joined(separator: " or "))\n\(PairingCode.grouped(code))")
         label.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
         label.textColor = .secondaryLabelColor
         label.alignment = .center

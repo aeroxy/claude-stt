@@ -27,6 +27,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.google.zxing.client.android.Intents
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import wtf.oops.aero.claudestt.Dictation
@@ -147,14 +148,17 @@ private fun PairScreen(current: Pairing?, onBack: (() -> Unit)?, onPair: (Pairin
     }
     var code by rememberSaveable { mutableStateOf(current?.code.orEmpty()) }
     val pairing = Pairing.of(address, code)
-    var notOurs by rememberSaveable { mutableStateOf(false) }
+    var scanProblem by rememberSaveable { mutableStateOf<Int?>(null) }
     val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
-        val text = result.contents ?: return@rememberLauncherForActivityResult  // backed out
-        val scanned = Pairing.fromQr(text)
-        notOurs = scanned == null
+        val text = result.contents
+        val scanned = text?.let(Pairing::fromQr)
+        scanProblem = when {
+            result.originalIntent?.hasExtra(Intents.Scan.MISSING_CAMERA_PERMISSION) == true -> R.string.scan_no_camera
+            text != null && scanned == null -> R.string.scan_not_ours
+            else -> null
+        }
         scanned?.let(onPair)
     }
-    val prompt = stringResource(R.string.scan_prompt)
     Scaffold(
         topBar = {
             TopAppBar(
@@ -177,12 +181,13 @@ private fun PairScreen(current: Pairing?, onBack: (() -> Unit)?, onPair: (Pairin
             Button(
                 onClick = {
                     scanner.launch(
-                        ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt(prompt).setBeepEnabled(false).setOrientationLocked(false),
+                        ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("").setBeepEnabled(false).setOrientationLocked(false)
+                            .addExtra(Intents.Scan.SHOW_MISSING_CAMERA_PERMISSION_DIALOG, false),  // its text blames a broken camera
                     )
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(R.string.scan)) }
-            if (notOurs) Text(stringResource(R.string.scan_not_ours), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+            scanProblem?.let { Text(stringResource(it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
             HorizontalDivider()
             Text(stringResource(R.string.pair_type), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(
