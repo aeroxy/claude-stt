@@ -4,6 +4,7 @@ package wtf.oops.aero.claudestt.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -33,6 +34,7 @@ import com.journeyapps.barcodescanner.ScanOptions
 import wtf.oops.aero.claudestt.Dictation
 import wtf.oops.aero.claudestt.Dictation.MicProblem
 import wtf.oops.aero.claudestt.Dictation.Phase
+import wtf.oops.aero.claudestt.Mode
 import wtf.oops.aero.claudestt.R
 import wtf.oops.aero.claudestt.core.Link
 import wtf.oops.aero.claudestt.core.MacMode
@@ -56,14 +58,18 @@ fun ClaudeSttApp(dictation: Dictation, onTap: () -> Unit) {
 @Composable
 private fun TalkScreen(dictation: Dictation, pairing: Pairing, onTap: () -> Unit, onEdit: () -> Unit) {
     val link = dictation.link
-    val mode = (link as? Link.Connected)?.mode
+    val microphone = dictation.mode == Mode.MICROPHONE
+    // What the Mac is transcribing doesn't matter to a microphone.
+    val mac = (link as? Link.Connected)?.mode?.takeIf { !microphone }
     val recording = dictation.phase == Phase.RECORDING
-    val finishing = dictation.phase == Phase.ENDING || mode == MacMode.FINISHING
+    val finishing = dictation.phase == Phase.ENDING || mac == MacMode.FINISHING
     val (title, detail) = when {
+        recording && microphone -> stringResource(R.string.streaming) to stringResource(R.string.streaming_hint)
         recording -> stringResource(R.string.listening) to stringResource(R.string.listening_hint)
         finishing -> stringResource(R.string.finishing) to ""
-        mode == MacMode.BUSY -> stringResource(R.string.mac_listening) to stringResource(R.string.listening_hint)
-        link is Link.Connected -> stringResource(R.string.ready) to link.message.ifEmpty { stringResource(R.string.ready_hint) }
+        mac == MacMode.BUSY -> stringResource(R.string.mac_listening) to stringResource(R.string.listening_hint)
+        link is Link.Connected -> stringResource(if (microphone) R.string.ready_microphone else R.string.ready) to
+            link.message.ifEmpty { stringResource(if (microphone) R.string.ready_microphone_hint else R.string.ready_hint) }
         link == Link.WrongCode -> stringResource(R.string.wrong_code) to stringResource(R.string.wrong_code_hint)
         link == Link.Unreachable -> stringResource(R.string.unreachable) to stringResource(R.string.unreachable_hint, pairing.host)
         else -> stringResource(R.string.connecting) to pairing.host
@@ -90,10 +96,12 @@ private fun TalkScreen(dictation: Dictation, pairing: Pairing, onTap: () -> Unit
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         ) {
+            ModeSwitch(dictation.mode, enabled = dictation.phase == Phase.READY, onSelect = dictation::use)
             TalkButton(
-                listening = recording || (mode == MacMode.BUSY && !finishing),
+                icon = if (microphone) R.drawable.ic_mic else R.drawable.ic_bot,
+                listening = recording || (mac == MacMode.BUSY && !finishing),
                 busy = finishing || link == Link.Connecting,
-                enabled = mode != null && !finishing,
+                enabled = link is Link.Connected && !finishing,
                 level = dictation.level,
                 label = title,
                 onClick = onTap,
@@ -113,9 +121,24 @@ private fun TalkScreen(dictation: Dictation, pairing: Pairing, onTap: () -> Unit
     }
 }
 
+@Composable
+private fun ModeSwitch(selected: Mode, enabled: Boolean, onSelect: (Mode) -> Unit) {
+    val labels = listOf(Mode.TRANSCRIBE to R.string.mode_transcribe, Mode.MICROPHONE to R.string.mode_microphone)
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        labels.forEachIndexed { index, (mode, label) ->
+            SegmentedButton(
+                selected = mode == selected,
+                onClick = { onSelect(mode) },
+                enabled = enabled,
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = labels.size),
+            ) { Text(stringResource(label), maxLines = 1) }
+        }
+    }
+}
+
 /** The bubble from the Mac, big enough to hit without looking. The ring follows the voice. */
 @Composable
-private fun TalkButton(listening: Boolean, busy: Boolean, enabled: Boolean, level: Float, label: String, onClick: () -> Unit) {
+private fun TalkButton(@DrawableRes icon: Int, listening: Boolean, busy: Boolean, enabled: Boolean, level: Float, label: String, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val scale by animateFloatAsState(1f + 0.28f * level, label = "ring")
     Box(Modifier.size(256.dp), contentAlignment = Alignment.Center) {
@@ -136,7 +159,7 @@ private fun TalkButton(listening: Boolean, busy: Boolean, enabled: Boolean, leve
             contentColor = if (listening) colors.onPrimary else if (enabled) colors.onPrimaryContainer else colors.onSurfaceVariant,
             modifier = Modifier.size(176.dp),
         ) {
-            Box(contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_bot), contentDescription = label) }
+            Box(contentAlignment = Alignment.Center) { Icon(painterResource(icon), contentDescription = label) }
         }
     }
 }

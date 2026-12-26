@@ -2,12 +2,13 @@ import CryptoKit
 import Foundation
 import Network
 
-/// Takes dictations from the Android app over the local network. Off until it's turned on from the menu, since it opens a port.
+/// Takes dictations from the Android app over the local network, or its microphone for other apps to use. Off until it's turned on from the menu, since it opens a port.
 ///
 /// The phone connects over TCP and sends "CST1" and 16 random bytes; the Mac answers with 16 of its own. Both derive a key per direction from the pairing code and those 32 bytes, so recorded traffic can't be replayed. From then on everything is AES-GCM frames: a big-endian UInt16 length, then ciphertext and tag, with the frame's index as the nonce. The first byte inside says what it is:
 ///
-///     phone to Mac: 0 still here · 1 start, id · 2 audio, PCM as PCMConverter.format · 3 finish
+///     phone to Mac: 0 still here · 1 start dictating, id · 2 audio · 3 finish · 4 start being the microphone, id
 ///     Mac to phone: the State, the id of the last start it saw, a message for the screen in UTF-8
+/// Audio is PCM as PCMConverter.format after a 1, and as VirtualMic takes it after a 4.
 ///
 /// Each side sends something at least every 2 s and hangs up after 6 s of silence. Its other half is android/app/src/main/java/wtf/oops/aero/claudestt/core/MacLink.kt.
 final class PhoneServer {
@@ -16,6 +17,7 @@ final class PhoneServer {
         case listening  // to the phone being told
         case finishing
         case busy       // listening to its own mic, or to another phone
+        case streaming  // using the phone being told as its microphone
     }
 
     static let port: UInt16 = 7780
@@ -27,12 +29,16 @@ final class PhoneServer {
     var onFinish: (() -> Void)?
     /// The phone that started the last dictation has gone.
     var onGone: (() -> Void)?
+    /// A phone wants to be the microphone. Nil if it now is, or why it can't be.
+    var onStream: (() -> String?)?
+    var onStreamAudio: ((Data) -> Void)?
+    var onStreamEnd: (() -> Void)?
     /// It was listening and had to stop.
     var onError: ((String) -> Void)?
 
     /// What the Mac is doing, passed on to every phone as it changes.
     var state = State.idle { didSet { connections.forEach { $0.report() } } }
-    /// Goes with the state: why the last dictation failed.
+    /// Goes with the state: why the last try failed.
     var message = ""
 
     private var listener: NWListener?
@@ -40,6 +46,8 @@ final class PhoneServer {
     private var connections: [PhoneConnection] = []
     /// The one that started the last dictation, the only one whose audio counts.
     private var speaker: PhoneConnection?
+    /// The one that is the microphone. The last to ask gets to be it.
+    private var streamer: PhoneConnection?
 
     /// The pairing code while this is on; nil is off.
     private(set) var code: String? {
@@ -48,6 +56,7 @@ final class PhoneServer {
     }
 
     var connected: Bool { connections.contains { $0.proven } }
+    var streaming: Bool { streamer != nil }
     var listening: Bool { listener != nil }
 
     /// Listens if it's on and isn't already. `done` hears once how that went: nil, or what's wrong.
@@ -118,18 +127,35 @@ final class PhoneServer {
                 onStart?()
             }
             connection.report()
-        case 2: if speaker === connection { onAudio?(Data(frame.dropFirst())) }
-        case 3: onFinish?()  // from any phone, like a click on the bubble
+        case 2:
+            if streamer === connection { onStreamAudio?(Data(frame.dropFirst())) } else if speaker === connection { onAudio?(Data(frame.dropFirst())) }
+        case 3:
+            if streamer === connection { endStream() } else { onFinish?() }  // from any phone, like a click on the bubble
+        case 4:
+            connection.startID = frame.dropFirst().first ?? 0
+            endStream()
+            message = onStream?() ?? ""
+            if message.isEmpty { streamer = connection }
+            connection.report()
         default: break
         }
     }
 
+    private func endStream() {
+        guard let last = streamer else { return }
+        streamer = nil
+        onStreamEnd?()
+        last.report()
+    }
+
     fileprivate func state(for connection: PhoneConnection) -> State {
-        state == .listening && speaker !== connection ? .busy : state
+        if streamer === connection { return .streaming }
+        return state == .listening && speaker !== connection ? .busy : state
     }
 
     fileprivate func closed(_ connection: PhoneConnection) {
         connections.removeAll { $0 === connection }
+        if streamer === connection { endStream() }
         guard speaker === connection else { return }
         speaker = nil
         onGone?()

@@ -8,16 +8,25 @@ import kotlin.concurrent.thread
 import kotlin.math.log10
 import kotlin.math.sqrt
 
-/** One recording from the microphone, in the format the voice socket takes: 16 kHz mono 16-bit little-endian. */
-class Recorder private constructor(private val record: AudioRecord) {
+/** What the phone is for. */
+enum class Mode(val rate: Int, val chunkMs: Int, val tailChunks: Int, val source: Int) {
+    /** In the format the voice socket takes, with a short tail so the last syllable isn't clipped. */
+    TRANSCRIBE(rate = 16_000, chunkMs = 100, tailChunks = 2, source = MediaRecorder.AudioSource.VOICE_RECOGNITION),
+
+    /** For people to listen to, with little delay. */
+    MICROPHONE(rate = 48_000, chunkMs = 20, tailChunks = 0, source = MediaRecorder.AudioSource.MIC),
+}
+
+/** One recording from the microphone, as mono 16-bit little-endian PCM. */
+class Recorder private constructor(private val record: AudioRecord, private val mode: Mode) {
     @Volatile private var stopping = false
     @Volatile private var aborted = false
 
     /** Both callbacks come on the recording thread. [onEnd] follows the last chunk, unless it was aborted. */
     fun start(onChunk: (pcm: ByteArray, level: Float) -> Unit, onEnd: () -> Unit) {
         thread(name = "recorder") {
-            val buffer = ByteArray(CHUNK_BYTES)
-            var tail = TAIL_CHUNKS
+            val buffer = ByteArray(chunkBytes(mode))
+            var tail = mode.tailChunks
             while (!aborted) {
                 val count = record.read(buffer, 0, buffer.size)
                 if (count <= 0 || aborted) break
@@ -30,7 +39,7 @@ class Recorder private constructor(private val record: AudioRecord) {
         }
     }
 
-    /** Ends after a short tail, so the last syllable isn't clipped. */
+    /** Ends after the mode's tail. */
     fun stop() {
         stopping = true
     }
@@ -41,25 +50,23 @@ class Recorder private constructor(private val record: AudioRecord) {
     }
 
     companion object {
-        private const val RATE = 16_000
-        private const val CHUNK_BYTES = RATE / 10 * 2  // 100 ms
-        private const val TAIL_CHUNKS = 2
+        private fun chunkBytes(mode: Mode) = mode.rate * mode.chunkMs / 1000 * 2
 
         /** Starts the microphone, or returns null if it can't be had. */
         @SuppressLint("MissingPermission")  // MainActivity asks first
-        fun open(): Recorder? {
-            val smallest = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        fun open(mode: Mode): Recorder? {
+            val smallest = AudioRecord.getMinBufferSize(mode.rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             if (smallest <= 0) return null
             val record = AudioRecord(
-                MediaRecorder.AudioSource.VOICE_RECOGNITION,
-                RATE,
+                mode.source,
+                mode.rate,
                 AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT,
-                maxOf(smallest, CHUNK_BYTES * 4),
+                maxOf(smallest, chunkBytes(mode) * 4),
             )
             if (record.state == AudioRecord.STATE_INITIALIZED) {
                 record.startRecording()
-                if (record.recordingState == AudioRecord.RECORDSTATE_RECORDING) return Recorder(record)
+                if (record.recordingState == AudioRecord.RECORDSTATE_RECORDING) return Recorder(record, mode)
             }
             record.release()
             return null

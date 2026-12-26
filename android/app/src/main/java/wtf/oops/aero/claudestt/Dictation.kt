@@ -14,7 +14,7 @@ import wtf.oops.aero.claudestt.core.MacLink
 import wtf.oops.aero.claudestt.core.MacMode
 import wtf.oops.aero.claudestt.core.Pairing
 
-/** The pairing, the connection and the recording, for the screen to show. Everything here runs on the main thread. */
+/** The pairing, the connection and what the phone is recording for, for the screen to show. Everything here runs on the main thread. */
 class Dictation(app: Application) : AndroidViewModel(app) {
     enum class Phase {
         READY,
@@ -30,6 +30,8 @@ class Dictation(app: Application) : AndroidViewModel(app) {
     var pairing by mutableStateOf(load())
         private set
     var link by mutableStateOf<Link>(Link.Connecting)
+        private set
+    var mode by mutableStateOf(Mode.entries.firstOrNull { it.name == prefs.getString("mode", null) } ?: Mode.TRANSCRIBE)
         private set
     var phase by mutableStateOf(Phase.READY)
         private set
@@ -47,6 +49,12 @@ class Dictation(app: Application) : AndroidViewModel(app) {
         pairing = new
         disconnect()
         connect()
+    }
+
+    fun use(new: Mode) {
+        if (phase != Phase.READY) return
+        mode = new
+        prefs.edit().putString("mode", new.name).apply()
     }
 
     /** Stays connected while the app is on screen, so a tap starts right away. */
@@ -68,9 +76,13 @@ class Dictation(app: Application) : AndroidViewModel(app) {
     }
 
     /** Whether a tap would start a recording, which needs the microphone. */
-    val tapRecords get() = phase == Phase.READY && (link as? Link.Connected)?.mode == MacMode.IDLE
+    val tapRecords: Boolean
+        get() {
+            val connected = link as? Link.Connected ?: return false
+            return phase == Phase.READY && (mode == Mode.MICROPHONE || connected.mode == MacMode.IDLE)
+        }
 
-    /** What clicking the bubble on the Mac does: starts a dictation, or finishes the one that's going. */
+    /** To transcribe, what clicking the bubble on the Mac does: starts a dictation, or finishes the one that's going. As the microphone, on or off, whatever the Mac is doing. */
     fun tap() {
         val mac = mac ?: return
         val connected = link as? Link.Connected ?: return
@@ -80,20 +92,16 @@ class Dictation(app: Application) : AndroidViewModel(app) {
                 recorder?.stop()
             }
             Phase.ENDING -> Unit
-            Phase.READY -> when (connected.mode) {
-                MacMode.IDLE -> record(mac)
-                MacMode.BUSY -> mac.finish()  // it was started elsewhere
-                MacMode.LISTENING, MacMode.FINISHING -> Unit
-            }
+            Phase.READY -> if (tapRecords) record(mac) else if (connected.mode == MacMode.BUSY) mac.finish()  // it was started elsewhere
         }
     }
 
     private fun record(mac: MacLink) {
-        val new = Recorder.open()
+        val new = Recorder.open(mode)
         micProblem = if (new == null) MicProblem.UNAVAILABLE else null
         if (new == null) return
         startId = startId % 255 + 1
-        mac.start(startId)
+        if (mode == Mode.MICROPHONE) mac.stream(startId) else mac.start(startId)
         // By way of the main thread, so nothing from a recording that was reset reaches the next one.
         new.start(
             onChunk = { pcm, loudness ->
@@ -113,8 +121,9 @@ class Dictation(app: Application) : AndroidViewModel(app) {
     private fun heard(new: Link) {
         link = new
         // The Mac can end it too: with the shortcut, a click, Esc or an error. Or it never began, because the Mac was busy.
-        val listening = new is Link.Connected && (new.startId != startId || new.mode == MacMode.LISTENING)
-        if (phase != Phase.READY && !listening) reset()
+        val going = if (mode == Mode.MICROPHONE) MacMode.STREAMING else MacMode.LISTENING
+        val heard = new is Link.Connected && (new.startId != startId || new.mode == going)
+        if (phase != Phase.READY && !heard) reset()
     }
 
     private fun reset() {
