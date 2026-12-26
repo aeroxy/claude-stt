@@ -45,7 +45,24 @@ By default claude-stt connects to `ws://127.0.0.1:7777`. To use another port or 
 
 `http://` and `https://` are read as `ws://` and `wss://`. Plain `ws://` is unencrypted, so use `wss://` for anything beyond your own machine or network. claude-proxy answers with your Claude login, so keep it reachable only by you, for example over a VPN. The reverse proxy has to pass WebSocket upgrades through to claude-proxy's `/claude_code/speech_to_text/voice_stream`.
 
+## Dictate from your phone
+
+The Android app in `android/` is a second microphone: tap its button, talk to the phone, tap again, and the text goes where you're typing on the Mac, as if you had clicked the bubble. Audio goes straight from the phone to the Mac over your network, with no server between them.
+
+1. Install the APK from the latest **Build APK** run under this repository's Actions tab. GitHub builds it whenever `android/` changes.
+2. On the Mac, choose **Phone…** in the menu and turn it on. It shows an address and a code.
+3. Type both into the app. It remembers them and connects whenever it's open.
+
+- Turn on auto-paste, or you'll have to press ⌘V on the Mac each time.
+- The app has to stay on screen while you talk. If it closes or the connection drops, the Mac finishes with what it has heard.
+- The Mac listens on TCP port 7780 only while **Phone…** is on. Everything is encrypted with a key made from the code, and without the code nothing gets in. Whoever has the code can type on your Mac; turning **Phone…** off and on again replaces it.
+- The app doesn't look for the Mac, so type the address again if it changes.
+- Office and guest Wi-Fi often keep devices from reaching each other. Use the phone's hotspot instead, or a USB cable: run `adb reverse tcp:7780 tcp:7780` and enter `127.0.0.1` as the address.
+
+The workflow signs the APK with a key from two repository secrets, so a new one installs over the last: `SIGNING_KEYSTORE_BASE64` (a PKCS12 keystore whose key has the alias `claudestt`) and `SIGNING_KEYSTORE_PASSWORD`.
+
 ## Files
 
 - `Sources/ClaudeSTT/`: the app, plain Swift and AppKit, no dependencies
+- `android/`: the Android app, Kotlin with Compose and Material 3; `PhoneServer` in `Phone.swift` describes how it talks to the Mac
 - `Resources/`: `Info.plist` and the icon; `make icon` rebuilds `AppIcon.icns` from the SVGs with headless Chrome

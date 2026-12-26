@@ -16,8 +16,10 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private static let tapMax: TimeInterval = 0.3        // a press shorter than this is a tap
     private static let doubleTapGap: TimeInterval = 0.4  // the second tap must come within this
 
-    private var mode = Mode.idle
+    private var mode = Mode.idle { didSet { reportToPhone() } }
     private let mic = Mic()
+    private let phones = PhoneServer()
+    private var fromPhone = false  // this dictation's audio comes from the phone, not the mic
     private var stt: Transcriber?
     private var text = ""
     private let shortcuts = Shortcuts()
@@ -74,6 +76,22 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         shortcuts.onEscape = { [unowned self] in
             if self.mode != .idle && self.mode != .finishing { self.cancel() }
         }
+
+        phones.onStart = { [unowned self] in if self.mode == .idle { self.start(.handsFree, fromPhone: true) } }
+        phones.onAudio = { [unowned self] in
+            guard self.fromPhone, let stt = self.stt else { return }
+            stt.send($0)
+            self.bubble.setLevel(Mic.level(pcm: $0))
+        }
+        phones.onFinish = { [unowned self] in if self.mode != .idle && self.mode != .finishing { self.finish() } }
+        phones.onGone = { [unowned self] in if self.fromPhone && self.mode == .handsFree { self.finish() } }  // what it heard so far
+        phones.onError = { [unowned self] message in
+            guard self.mode == .idle else { return }
+            self.bubblePanel.orderFrontRegardless()
+            self.balloon.show(message, .error)
+            self.idle(after: 4)
+        }
+        phones.resume()
 
         AVCaptureDevice.requestAccess(for: .audio) { _ in }
         Logger().notice("permissions: input monitoring \(CGPreflightListenEventAccess(), privacy: .public), post events \(CGPreflightPostEventAccess(), privacy: .public), accessibility \(AXIsProcessTrusted(), privacy: .public)")
@@ -161,14 +179,14 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: Dictation
 
-    private func start(_ newMode: Mode) {
+    private func start(_ newMode: Mode, fromPhone: Bool = false) {
         let stt = Transcriber()
         stt.onText = { [weak self] in self?.update($0) }
         stt.onError = { [weak self] message, refused in self?.failed(message, refused: refused) }
         mic.onChunk = { [weak stt] in stt?.send($0) }
         mic.onLevel = { [weak self] in self?.bubble.setLevel($0) }
         do {
-            try mic.start(device: microphone)
+            if !fromPhone { try mic.start(device: microphone) }
             if let used = mic.device {
                 // The kind of device (bltn, blue, usb …), never its name, which often has the owner's in it.
                 let kind = AudioInput.fourCC(used, kAudioDevicePropertyTransportType)
@@ -181,6 +199,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         self.stt = stt
+        self.fromPhone = fromPhone
+        phones.message = ""
         text = ""
         mode = newMode
         bubblePanel.orderFrontRegardless()
@@ -249,7 +269,16 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         bubblePanel.orderFrontRegardless()
         balloon.show(message, .error)
+        phones.message = message
         idle(after: 3)
+    }
+
+    private func reportToPhone() {
+        switch mode {
+        case .idle: phones.state = .idle
+        case .hold, .speculative, .handsFree: phones.state = .listening
+        case .finishing: phones.state = .finishing
+        }
     }
 
     private func idle(after delay: TimeInterval) {
@@ -346,6 +375,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let micItem = NSMenuItem(title: "Microphone", action: nil, keyEquivalent: "")
         micItem.submenu = mics
         menu.addItem(micItem)
+        menu.addItem(item("Phone…", #selector(setUpPhone), detail: phones.connected ? "Connected" : phones.code == nil ? "Off" : "On"))
         menu.addItem(item("claude-proxy…", #selector(editProxy), detail: Endpoint.base))
         menu.addItem(.separator())
         if !CGPreflightPostEventAccess() {
@@ -425,6 +455,34 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Endpoint.base = base
         Logger().notice("proxy: \(base, privacy: .public)")
         probe()
+    }
+
+    /// Turns the phone on, or shows what to type into it.
+    @objc private func setUpPhone() {
+        let alert = NSAlert()
+        guard let code = phones.code else {
+            alert.messageText = "Dictate from your Android phone?"
+            alert.informativeText = "claude-stt will accept connections from your network on port \(PhoneServer.port), only from a phone that has the code it shows you next."
+            alert.addButton(withTitle: "Turn On")
+            alert.addButton(withTitle: "Cancel")
+            NSApp.activate()
+            if alert.runModal() == .alertFirstButtonReturn {
+                phones.turnOn()
+                setUpPhone()
+            }
+            return
+        }
+        let addresses = PhoneServer.addresses
+        alert.messageText = "Type these into claude-stt on your phone"
+        alert.informativeText = "The phone has to be on the same network as this Mac. Turning this off and on again makes a new code."
+        let label = NSTextField(wrappingLabelWithString: "Address  \(addresses.isEmpty ? "no network" : addresses.joined(separator: " or "))\nCode     \(PairingCode.grouped(code))")
+        label.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
+        label.frame = NSRect(origin: .zero, size: label.sizeThatFits(NSSize(width: 320, height: 200)))
+        alert.accessoryView = label
+        alert.addButton(withTitle: "Done")
+        alert.addButton(withTitle: "Turn Off")
+        NSApp.activate()
+        if alert.runModal() == .alertSecondButtonReturn { phones.turnOff() }
     }
 
     /// Input Monitoring: watching keys and buttons, to notice the shortcuts.
