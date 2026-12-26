@@ -478,20 +478,13 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func showPairing(_ problem: String?) {
         guard let code = phones.code else { return }
         let alert = NSAlert()
-        if let problem {
-            alert.messageText = "Your phone can't connect"
-            alert.informativeText = problem
-            NSApp.activate()
-            alert.runModal()
-            return
-        }
+        alert.messageText = problem == nil ? "Type these into claude-stt on your phone" : "Your phone can't connect"
+        alert.informativeText = problem ?? "The phone has to be on the same network as this Mac. Turning this off and on again makes a new code."
         let addresses = PhoneServer.addresses
-        alert.messageText = "Type these into claude-stt on your phone"
-        alert.informativeText = "The phone has to be on the same network as this Mac. Turning this off and on again makes a new code."
         let label = NSTextField(wrappingLabelWithString: "Address  \(addresses.isEmpty ? "no network" : addresses.joined(separator: " or "))\nCode     \(PairingCode.grouped(code))")
         label.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
         label.frame = NSRect(origin: .zero, size: label.sizeThatFits(NSSize(width: 320, height: 200)))
-        alert.accessoryView = label
+        if problem == nil { alert.accessoryView = label }
         alert.addButton(withTitle: "Done")
         alert.addButton(withTitle: "Turn Off")
         NSApp.activate()

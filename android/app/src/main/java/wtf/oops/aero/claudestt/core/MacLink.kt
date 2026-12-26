@@ -59,6 +59,11 @@ class MacLink(private val pairing: Pairing, private val onLink: (Link) -> Unit) 
     @Volatile private var socket: Socket? = null
     @Volatile private var outgoing: Outgoing? = null
 
+    // Before the reader, which shuts the writer down when it ends.
+    init {
+        writer.scheduleWithFixedDelay({ outgoing?.write(byteArrayOf(STILL_HERE)) }, BEAT_MS, BEAT_MS, TimeUnit.MILLISECONDS)
+    }
+
     private val reader = thread(name = "mac-link") {
         while (!closed) {
             try {
@@ -76,10 +81,6 @@ class MacLink(private val pairing: Pairing, private val onLink: (Link) -> Unit) 
             }
         }
         writer.shutdown()
-    }
-
-    init {
-        writer.scheduleWithFixedDelay({ outgoing?.write(byteArrayOf(STILL_HERE)) }, BEAT_MS, BEAT_MS, TimeUnit.MILLISECONDS)
     }
 
     /** Starts a dictation. [id] is 1 to 255 and comes back in [Link.Connected.startId]. */

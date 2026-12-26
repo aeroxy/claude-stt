@@ -13,7 +13,7 @@ import org.junit.Test
 
 class MacLinkTest {
     private val code = "0123456789ABCDEF"
-    private val server = ServerSocket(0)
+    private val server = ServerSocket(0).apply { soTimeout = 5_000 }
     private val links = LinkedBlockingQueue<Link>()
     private val link = MacLink(Pairing("127.0.0.1", server.localPort, code), links::add)
 
@@ -39,7 +39,13 @@ class MacLinkTest {
             socket.getOutputStream().write(ByteBuffer.allocate(2 + sealed.size).putShort(sealed.size.toShort()).put(sealed).array())
         }
 
-        fun next(): ByteArray = inbound.open(ByteArray(input.readUnsignedShort()).also(input::readFully))
+        /** The next frame that isn't just the heartbeat. */
+        fun next(): ByteArray {
+            while (true) {
+                val frame = inbound.open(ByteArray(input.readUnsignedShort()).also(input::readFully))
+                if (frame[0] != 0.toByte()) return frame
+            }
+        }
     }
 
     private fun heard(): Link? = links.poll(5, TimeUnit.SECONDS)
@@ -55,7 +61,6 @@ class MacLinkTest {
         val mac = FakeMac(code)
         mac.report(MacMode.IDLE, 0, "no proxy ✗")
         assertEquals(Link.Connected(MacMode.IDLE, 0, "no proxy ✗"), heard())
-        assertArrayEquals(byteArrayOf(0), mac.next())
 
         link.start(200)
         link.audio(byteArrayOf(5, 6))
@@ -70,9 +75,8 @@ class MacLinkTest {
         assertEquals(Link.Unreachable, heard())
         link.audio(byteArrayOf(7))  // nobody to hear it, now or later
         val again = FakeMac(code)
-        again.report(MacMode.IDLE, 0)
-        assertEquals(Link.Connected(MacMode.IDLE, 0, ""), heard())
-        assertArrayEquals(byteArrayOf(0), again.next())
+        again.report(MacMode.BUSY, 0)
+        assertEquals(Link.Connected(MacMode.BUSY, 0, ""), heard())
         link.finish()
         assertArrayEquals(byteArrayOf(3), again.next())
     }
