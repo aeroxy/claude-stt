@@ -8,7 +8,7 @@ import Network
 ///
 ///     phone to Mac: 0 still here · 1 start dictating, id · 2 audio · 3 finish · 4 be the microphone, id · 5 stop being it
 ///     Mac to phone: the State, the id of the last start it saw, a message for the screen in UTF-8
-/// Audio is PCM as PCMConverter.format after a 1, and as VirtualMic takes it after a 4.
+/// Audio is PCM as Mic.format after a 1, and as VirtualMic takes it after a 4.
 ///
 /// Each side sends something at least every 2 s and hangs up after 6 s of silence. Its other half is android/app/src/main/java/wtf/oops/aero/claudestt/core/MacLink.kt.
 final class PhoneServer {
@@ -132,14 +132,15 @@ final class PhoneServer {
             if streamer === connection { onStreamAudio?(Data(frame.dropFirst())) } else if speaker === connection { onAudio?(Data(frame.dropFirst())) }
         case 3: onFinish?()  // from any phone, like a click on the bubble
         case 4:
-            endStream()
+            let last = streamer
             if speaker === connection {
                 speaker = nil
                 onGone?()
             }
             connection.startID = frame.dropFirst().first ?? 0
             message = onStream?() ?? ""
-            if message.isEmpty { streamer = connection }
+            streamer = message.isEmpty ? connection : nil
+            if last !== connection { last?.report() }
             connection.report()
         case 5: if streamer === connection { endStream() }
         default: break
