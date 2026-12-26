@@ -1,0 +1,187 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package wtf.oops.aero.claudestt.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import wtf.oops.aero.claudestt.Dictation
+import wtf.oops.aero.claudestt.Dictation.MicProblem
+import wtf.oops.aero.claudestt.Dictation.Phase
+import wtf.oops.aero.claudestt.R
+import wtf.oops.aero.claudestt.core.Link
+import wtf.oops.aero.claudestt.core.MacMode
+import wtf.oops.aero.claudestt.core.Pairing
+
+@Composable
+fun ClaudeSttApp(dictation: Dictation, onTap: () -> Unit) {
+    var editing by rememberSaveable { mutableStateOf(false) }
+    val pairing = dictation.pairing
+    if (pairing == null || editing) {
+        BackHandler(enabled = editing) { editing = false }
+        PairScreen(pairing, onBack = { editing = false }.takeIf { pairing != null }) {
+            dictation.pair(it)
+            editing = false
+        }
+    } else {
+        TalkScreen(dictation, pairing, onTap, onEdit = { editing = true })
+    }
+}
+
+@Composable
+private fun TalkScreen(dictation: Dictation, pairing: Pairing, onTap: () -> Unit, onEdit: () -> Unit) {
+    val link = dictation.link
+    val mode = (link as? Link.Connected)?.mode
+    val recording = dictation.phase == Phase.RECORDING
+    val finishing = dictation.phase == Phase.ENDING || mode == MacMode.FINISHING
+    val (title, detail) = when {
+        recording -> stringResource(R.string.listening) to stringResource(R.string.listening_hint)
+        finishing -> stringResource(R.string.finishing) to ""
+        link is Link.Connected && mode == MacMode.LISTENING -> stringResource(R.string.mac_listening) to stringResource(R.string.listening_hint)
+        link is Link.Connected -> stringResource(R.string.ready) to link.message.ifEmpty { stringResource(R.string.ready_hint) }
+        link == Link.WrongCode -> stringResource(R.string.wrong_code) to stringResource(R.string.wrong_code_hint)
+        link == Link.Unreachable -> stringResource(R.string.unreachable) to stringResource(R.string.unreachable_hint, pairing.host)
+        else -> stringResource(R.string.connecting) to pairing.host
+    }
+
+    val view = LocalView.current
+    DisposableEffect(recording) {
+        view.keepScreenOn = recording
+        onDispose { view.keepScreenOn = false }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.app_name)) },
+                actions = {
+                    IconButton(onClick = onEdit) { Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.pair_title)) }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+        ) {
+            TalkButton(
+                listening = recording || (mode == MacMode.LISTENING && !finishing),
+                busy = finishing || link == Link.Connecting,
+                enabled = mode != null && !finishing,
+                level = dictation.level,
+                label = title,
+                onClick = onTap,
+            )
+            Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+            Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+            if (link == Link.WrongCode) Button(onClick = onEdit) { Text(stringResource(R.string.pair_title)) }
+            dictation.micProblem?.let {
+                Text(
+                    stringResource(if (it == MicProblem.NOT_ALLOWED) R.string.mic_not_allowed else R.string.mic_unavailable),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
+/** The bubble from the Mac, big enough to hit without looking. The ring follows the voice. */
+@Composable
+private fun TalkButton(listening: Boolean, busy: Boolean, enabled: Boolean, level: Float, label: String, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val scale by animateFloatAsState(1f + 0.28f * level, label = "ring")
+    Box(Modifier.size(256.dp), contentAlignment = Alignment.Center) {
+        if (listening) {
+            Box(
+                Modifier.size(196.dp).graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }.border(3.dp, colors.primary, CircleShape),
+            )
+        }
+        if (busy) CircularProgressIndicator(Modifier.size(196.dp), strokeWidth = 3.dp)
+        Surface(
+            onClick = onClick,
+            enabled = enabled,
+            shape = CircleShape,
+            color = if (listening) colors.primary else if (enabled) colors.primaryContainer else colors.surfaceVariant,
+            contentColor = if (listening) colors.onPrimary else if (enabled) colors.onPrimaryContainer else colors.onSurfaceVariant,
+            modifier = Modifier.size(176.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_bot), contentDescription = label) }
+        }
+    }
+}
+
+@Composable
+private fun PairScreen(current: Pairing?, onBack: (() -> Unit)?, onPair: (Pairing) -> Unit) {
+    var address by rememberSaveable {
+        mutableStateOf(current?.run { if (port == Pairing.DEFAULT_PORT) host else "$host:$port" }.orEmpty())
+    }
+    var code by rememberSaveable { mutableStateOf("") }
+    val pairing = Pairing.of(address, code)
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.pair_title)) },
+                navigationIcon = {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
+                        }
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            Modifier.padding(padding).imePadding().fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(stringResource(R.string.pair_body), style = MaterialTheme.typography.bodyMedium)
+            OutlinedTextField(
+                value = address,
+                onValueChange = { address = it },
+                label = { Text(stringResource(R.string.pair_address)) },
+                placeholder = { Text("192.168.1.20") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = code,
+                onValueChange = { code = it },
+                label = { Text(stringResource(R.string.pair_code)) },
+                placeholder = { Text("XXXX-XXXX-XXXX-XXXX") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Button(onClick = { pairing?.let(onPair) }, enabled = pairing != null) { Text(stringResource(R.string.pair_connect)) }
+        }
+    }
+}
