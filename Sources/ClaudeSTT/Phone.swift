@@ -48,15 +48,11 @@ final class PhoneServer {
     var connected: Bool { phone != nil }
     var listening: Bool { listener != nil }
 
-    /// Listens if it's on and isn't already. `done` hears how that went: nil, or what's wrong.
+    /// Listens if it's on and isn't already. `done` hears how that went: nil, or what's wrong, which can also come later.
     func resume(_ done: @escaping (String?) -> Void) {
         guard let code, listener == nil else { done(nil); return }
-        var done: ((String?) -> Void)? = done
-        let failed = { [weak self] (error: Error) in
-            self?.stop()
-            done?("Can't listen for the phone on port \(Self.port): \(error.localizedDescription)")
-            done = nil
-        }
+        let failed = { (error: Error) in done("Can't listen for the phone on port \(Self.port): \(error.localizedDescription)") }
+        var started = false
         let tcp = NWProtocolTCP.Options()
         tcp.noDelay = true
         let parameters = NWParameters(tls: nil, tcp: tcp)
@@ -64,12 +60,15 @@ final class PhoneServer {
         let listener: NWListener
         do { listener = try NWListener(using: parameters, on: NWEndpoint.Port(rawValue: Self.port)!) } catch { return failed(error) }
         listener.newConnectionHandler = { [weak self] in self?.accept($0, code) }
-        listener.stateUpdateHandler = { state in
+        listener.stateUpdateHandler = { [weak self, weak listener] state in
+            guard let self, self.listener === listener else { return }  // one that was turned off has nothing more to say
             switch state {
-            case .ready:
-                done?(nil)
-                done = nil
-            case .failed(let error): failed(error)  // such as a port that's taken
+            case .ready, .waiting:  // waiting is for a network
+                if !started { done(nil) }
+                started = true
+            case .failed(let error):  // such as a port that's taken
+                self.stop()
+                failed(error)
             default: break
             }
         }
