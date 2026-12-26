@@ -18,7 +18,7 @@
     <string name="streaming">Your Mac hears this phone</string>
     <string name="streaming_hint">Pick BlackHole 2ch as the microphone in any app. Tap to stop.</string>
     <string name="unreachable">Can\'t reach your Mac</string>
-    <string name="unreachable_hint">Still trying %1$s. Check that claude-stt is running there with Phone turned on, and that both are on the same network.</string>
+    <string name="unreachable_hint">Still trying %1$s. Check that claude-stt is up to date and running there with Phone turned on, and that both are on the same network.</string>
     <string name="wrong_code">That code doesn\'t match</string>
     <string name="wrong_code_hint">Your Mac makes a new code each time Phone is turned on. Scan the current one.</string>
     <string name="mic_not_allowed">claude-stt can\'t hear you without the microphone. Allow it in Android\'s settings for this app.</string>

@@ -26,7 +26,7 @@ class MacLinkTest {
 
         init {
             val hello = ByteArray(20).also(input::readFully)
-            assertEquals("CST1", String(hello, 0, 4))
+            assertEquals("CST2", String(hello, 0, 4))
             val nonce = ByteArray(16) { 9 }
             socket.getOutputStream().write(nonce)
             val salt = hello.copyOfRange(4, 20) + nonce
@@ -77,6 +77,21 @@ class MacLinkTest {
         assertEquals(Link.Connected(MacMode.BUSY, 0, ""), heard())
         link.finish()
         assertArrayEquals(byteArrayOf(3), again.next())
+    }
+
+    @Test
+    fun `becomes the microphone and stops being it`() {
+        val mac = FakeMac(code)
+        mac.report(MacMode.IDLE, 0)
+        assertEquals(Link.Connected(MacMode.IDLE, 0, ""), heard())
+        link.stream(3)
+        link.audio(byteArrayOf(5, 6))
+        link.stopStream()
+        assertArrayEquals(byteArrayOf(4, 3), mac.next())
+        assertArrayEquals(byteArrayOf(2, 5, 6), mac.next())
+        assertArrayEquals(byteArrayOf(5), mac.next())
+        mac.report(MacMode.STREAMING, 3)
+        assertEquals(Link.Connected(MacMode.STREAMING, 3, ""), heard())
     }
 
     @Test

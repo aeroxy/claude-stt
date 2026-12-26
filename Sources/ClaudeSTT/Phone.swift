@@ -4,9 +4,9 @@ import Network
 
 /// Takes dictations from the Android app over the local network, or its microphone for other apps to use. Off until it's turned on from the menu, since it opens a port.
 ///
-/// The phone connects over TCP and sends "CST1" and 16 random bytes; the Mac answers with 16 of its own. Both derive a key per direction from the pairing code and those 32 bytes, so recorded traffic can't be replayed. From then on everything is AES-GCM frames: a big-endian UInt16 length, then ciphertext and tag, with the frame's index as the nonce. The first byte inside says what it is:
+/// The phone connects over TCP and sends "CST2" and 16 random bytes; the Mac answers with 16 of its own. Both derive a key per direction from the pairing code and those 32 bytes, so recorded traffic can't be replayed. From then on everything is AES-GCM frames: a big-endian UInt16 length, then ciphertext and tag, with the frame's index as the nonce. The first byte inside says what it is:
 ///
-///     phone to Mac: 0 still here · 1 start dictating, id · 2 audio · 3 finish · 4 start being the microphone, id
+///     phone to Mac: 0 still here · 1 start dictating, id · 2 audio · 3 finish · 4 be the microphone, id · 5 stop being it
 ///     Mac to phone: the State, the id of the last start it saw, a message for the screen in UTF-8
 /// Audio is PCM as PCMConverter.format after a 1, and as VirtualMic takes it after a 4.
 ///
@@ -121,6 +121,7 @@ final class PhoneServer {
     fileprivate func received(_ frame: Data, from connection: PhoneConnection) {
         switch frame.first {
         case 1:
+            if streamer === connection { endStream() }
             connection.startID = frame.dropFirst().first ?? 0
             if state == .idle {
                 speaker = connection
@@ -129,14 +130,15 @@ final class PhoneServer {
             connection.report()
         case 2:
             if streamer === connection { onStreamAudio?(Data(frame.dropFirst())) } else if speaker === connection { onAudio?(Data(frame.dropFirst())) }
-        case 3:
-            if streamer === connection { endStream() } else { onFinish?() }  // from any phone, like a click on the bubble
+        case 3: onFinish?()  // from any phone, like a click on the bubble
         case 4:
-            connection.startID = frame.dropFirst().first ?? 0
             endStream()
+            if speaker === connection { speaker = nil }
+            connection.startID = frame.dropFirst().first ?? 0
             message = onStream?() ?? ""
             if message.isEmpty { streamer = connection }
             connection.report()
+        case 5: if streamer === connection { endStream() }
         default: break
         }
     }
@@ -191,7 +193,7 @@ enum PairingCode {
 
 /// One TCP connection, from the handshake to the frames.
 private final class PhoneConnection {
-    private static let magic = Data("CST1".utf8)
+    private static let magic = Data("CST2".utf8)
 
     /// The last start the phone sent, repeated in every report so it can tell whether a report is about that dictation or an earlier one.
     var startID: UInt8 = 0

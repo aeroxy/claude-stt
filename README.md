@@ -54,16 +54,16 @@ The Android app in `android/` is a second microphone. Set to **Transcribe**, tap
 3. In the app, tap **Scan QR code**. It remembers the Mac and connects whenever it's open.
 
 - Turn on auto-paste, or you'll have to press ⌘V on the Mac each time.
-- The app has to stay on screen while you talk, in either mode. If it closes or the connection drops, the Mac finishes with what it has heard.
+- The app has to stay on screen while you talk, in either mode. If it closes or the connection drops while you dictate, the Mac finishes with what it has heard.
 - The Mac listens on TCP port 7780 only while **Phone…** is on. Everything is encrypted with a key made from the code inside the QR code, and without it nothing gets in. Whoever has the code can type on your Mac; turning **Phone…** off and on again replaces it.
 - The app doesn't look for the Mac, so scan again if the Mac's address changes.
 - Office and guest Wi-Fi often keep devices from reaching each other. Use the phone's hotspot instead, or a USB cable: run `adb reverse tcp:7780 tcp:7780` and type `127.0.0.1` as the address in the app, with the code from below the QR code.
 
+The workflow signs the APK with a key from two repository secrets, so a new one installs over the last: `SIGNING_KEYSTORE_BASE64` (a PKCS12 keystore whose key has the alias `claudestt`) and `SIGNING_KEYSTORE_PASSWORD`.
+
 ### As a microphone for other apps
 
 Switch the app to **Microphone** and tap the button: the Mac plays what the phone hears into [BlackHole](https://github.com/ExistentialAudio/BlackHole), a free virtual audio device, and any app that uses **BlackHole 2ch** as its microphone hears the phone. Nothing is transcribed. Install BlackHole once with `brew install --cask blackhole-2ch`, then restart the Mac.
-
-The workflow signs the APK with a key from two repository secrets, so a new one installs over the last: `SIGNING_KEYSTORE_BASE64` (a PKCS12 keystore whose key has the alias `claudestt`) and `SIGNING_KEYSTORE_PASSWORD`.
 
 ## Files
 

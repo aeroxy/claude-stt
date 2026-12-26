@@ -69,7 +69,7 @@ private fun TalkScreen(dictation: Dictation, pairing: Pairing, onTap: () -> Unit
         finishing -> stringResource(R.string.finishing) to ""
         mac == MacMode.BUSY -> stringResource(R.string.mac_listening) to stringResource(R.string.listening_hint)
         link is Link.Connected -> stringResource(if (microphone) R.string.ready_microphone else R.string.ready) to
-            link.message.ifEmpty { stringResource(if (microphone) R.string.ready_microphone_hint else R.string.ready_hint) }
+            link.message.takeIf { dictation.tried == dictation.mode }.orEmpty().ifEmpty { stringResource(if (microphone) R.string.ready_microphone_hint else R.string.ready_hint) }
         link == Link.WrongCode -> stringResource(R.string.wrong_code) to stringResource(R.string.wrong_code_hint)
         link == Link.Unreachable -> stringResource(R.string.unreachable) to stringResource(R.string.unreachable_hint, pairing.host)
         else -> stringResource(R.string.connecting) to pairing.host
