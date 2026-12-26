@@ -63,7 +63,7 @@ The workflow signs the APK with a key from two repository secrets, so a new one 
 
 ### As a microphone for other apps
 
-Switch the app to **Microphone** and tap the button: the Mac plays what the phone hears into [BlackHole](https://github.com/ExistentialAudio/BlackHole), a free virtual audio device, and makes that the Mac's default input until you tap again. Apps that use the default hear the phone right away; in an app with its own microphone setting, pick **BlackHole 2ch** there. Nothing is transcribed. Install BlackHole once with `brew install --cask blackhole-2ch`, then restart the Mac.
+Switch the app to **Microphone** and tap the button: the Mac plays what the phone hears into [BlackHole](https://github.com/ExistentialAudio/BlackHole), a free virtual audio device, and makes that the Mac's default input until you tap again. Apps that use the default hear the phone right away; in an app with its own microphone setting, pick **BlackHole 2ch** there. Chrome has one too, at `chrome://settings/content/microphone`, and hears nothing from BlackHole while the phone is off. Nothing is transcribed. Install BlackHole once with `brew install --cask blackhole-2ch`, then restart the Mac.
 
 ## Files
 
