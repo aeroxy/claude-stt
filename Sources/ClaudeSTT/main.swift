@@ -86,12 +86,13 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // The phone sends its own tail before it says it's finished.
         phones.onFinish = { [unowned self] in if self.mode != .idle && self.mode != .finishing { self.finish(tail: self.fromPhone ? 0 : 0.2) } }
         phones.onGone = { [unowned self] in if self.fromPhone && self.mode == .handsFree { self.finish(tail: 0) } }  // what it heard so far
-        phones.resume { [unowned self] problem in
-            guard let problem, self.mode == .idle else { return }
+        phones.onError = { [unowned self] problem in
+            guard self.mode == .idle else { return }
             self.bubblePanel.orderFrontRegardless()
             self.balloon.show(problem, .error)
             self.idle(after: 4)
         }
+        phones.resume { [unowned self] problem in if let problem { self.phones.onError?(problem) } }
 
         AVCaptureDevice.requestAccess(for: .audio) { _ in }
         Logger().notice("permissions: input monitoring \(CGPreflightListenEventAccess(), privacy: .public), post events \(CGPreflightPostEventAccess(), privacy: .public), accessibility \(AXIsProcessTrusted(), privacy: .public)")
