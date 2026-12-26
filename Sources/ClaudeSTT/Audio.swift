@@ -77,13 +77,11 @@ final class Mic {
     /// The device it started on, for the log.
     private(set) var device: AudioDeviceID?
     private var queue: AudioQueueRef?
-    private var session = 0
     private let delivery = DispatchQueue(label: "mic")  // not main: stopping, on main, waits for what's being delivered
 
     /// Records from the input with this UID, or the system default when it's nil or not connected.
     func start(device uid: String?) throws {
         stop()
-        let mine = session
         var format = Self.format
         var new: AudioQueueRef?
         AudioQueueNewInputWithDispatchQueue(&new, &format, 0, delivery) { [weak self] queue, buffer, _, _, _ in
@@ -91,16 +89,16 @@ final class Mic {
             AudioQueueEnqueueBuffer(queue, buffer, 0, nil)
             let level = Self.level(pcm: data)
             DispatchQueue.main.async {
-                guard let self, self.session == mine, !data.isEmpty else { return }
-                self.onLevel?(level)
-                self.onChunk?(data)
+                self?.onLevel?(level)
+                if !data.isEmpty { self?.onChunk?(data) }  // also right after stopping, so the end isn't cut off
             }
         }
         guard let new else { throw MicError.noInput }
         queue = new
-        let chosen = AudioInput.all().first { $0.uid == uid }
-        if let chosen {
-            var uid = chosen.uid as CFString
+        device = AudioInput.defaultID
+        if let uid, let chosen = AudioInput.all().first(where: { $0.uid == uid }) {
+            device = chosen.id
+            var uid = uid as CFString
             withUnsafePointer(to: &uid) { _ = AudioQueueSetProperty(new, kAudioQueueProperty_CurrentDevice, $0, UInt32(MemoryLayout<CFString>.size)) }
         }
         for _ in 0..<5 {
@@ -112,11 +110,9 @@ final class Mic {
             stop()
             throw MicError.noInput
         }
-        device = chosen?.id ?? AudioInput.defaultID
     }
 
     func stop() {
-        session += 1
         device = nil
         if let queue { AudioQueueDispose(queue, true) }
         queue = nil
