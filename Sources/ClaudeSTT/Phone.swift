@@ -133,7 +133,10 @@ final class PhoneServer {
         case 3: onFinish?()  // from any phone, like a click on the bubble
         case 4:
             endStream()
-            if speaker === connection { speaker = nil }
+            if speaker === connection {
+                speaker = nil
+                onGone?()
+            }
             connection.startID = frame.dropFirst().first ?? 0
             message = onStream?() ?? ""
             if message.isEmpty { streamer = connection }
