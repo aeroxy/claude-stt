@@ -91,31 +91,37 @@ private fun TalkScreen(dictation: Dictation, pairing: Pairing, onTap: () -> Unit
             )
         },
     ) { padding ->
-        Column(
-            Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-        ) {
-            ModeSwitch(dictation.mode, enabled = dictation.phase == Phase.READY, onSelect = dictation::use)
-            TalkButton(
-                icon = if (microphone) R.drawable.ic_mic else R.drawable.ic_bot,
-                listening = recording || (mac == MacMode.BUSY && !finishing),
-                busy = finishing || link == Link.Connecting,
-                enabled = link is Link.Connected && !finishing,
-                level = dictation.level,
-                label = title,
-                onClick = onTap,
-            )
-            Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-            Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-            if (link == Link.WrongCode) Button(onClick = onEdit) { Text(stringResource(R.string.pair_title)) }
-            dictation.micProblem?.let {
-                Text(
-                    stringResource(if (it == MicProblem.NOT_ALLOWED) R.string.mic_not_allowed else R.string.mic_unavailable),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                    textAlign = TextAlign.Center,
+        BoxWithConstraints(Modifier.padding(padding)) {
+            // The parts above and below the button are equally tall, so it stays in the middle whatever the text says. It scrolls when they don't fit, such as in landscape.
+            Column(
+                Modifier.verticalScroll(rememberScrollState()).heightIn(min = maxHeight).height(IntrinsicSize.Max).padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    ModeSwitch(dictation.mode, enabled = dictation.phase == Phase.READY, onSelect = dictation::use)
+                }
+                TalkButton(
+                    icon = if (microphone) R.drawable.ic_mic else R.drawable.ic_bot,
+                    listening = recording || (mac == MacMode.BUSY && !finishing),
+                    busy = finishing || link == Link.Connecting,
+                    enabled = link is Link.Connected && !finishing,
+                    level = dictation.level,
+                    label = title,
+                    onClick = onTap,
                 )
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+                    Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                    if (link == Link.WrongCode) Button(onClick = onEdit) { Text(stringResource(R.string.pair_title)) }
+                    dictation.micProblem?.let {
+                        Text(
+                            stringResource(if (it == MicProblem.NOT_ALLOWED) R.string.mic_not_allowed else R.string.mic_unavailable),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
             }
         }
     }
