@@ -39,13 +39,10 @@ class MacLinkTest {
             socket.getOutputStream().write(ByteBuffer.allocate(2 + sealed.size).putShort(sealed.size.toShort()).put(sealed).array())
         }
 
+        fun frame(): ByteArray = inbound.open(ByteArray(input.readUnsignedShort()).also(input::readFully))
+
         /** The next frame that isn't just the heartbeat. */
-        fun next(): ByteArray {
-            while (true) {
-                val frame = inbound.open(ByteArray(input.readUnsignedShort()).also(input::readFully))
-                if (frame[0] != 0.toByte()) return frame
-            }
-        }
+        fun next(): ByteArray = generateSequence(::frame).first { it[0] != 0.toByte() }
     }
 
     private fun heard(): Link? = links.poll(5, TimeUnit.SECONDS)
@@ -61,6 +58,7 @@ class MacLinkTest {
         val mac = FakeMac(code)
         mac.report(MacMode.IDLE, 0, "no proxy ✗")
         assertEquals(Link.Connected(MacMode.IDLE, 0, "no proxy ✗"), heard())
+        assertArrayEquals("shows it has the code without being asked", byteArrayOf(0), mac.frame())
 
         link.start(200)
         link.audio(byteArrayOf(5, 6))

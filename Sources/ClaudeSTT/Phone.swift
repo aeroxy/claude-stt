@@ -27,6 +27,8 @@ final class PhoneServer {
     var onFinish: (() -> Void)?
     /// The phone that was connected has gone.
     var onGone: (() -> Void)?
+    /// It was listening and had to stop.
+    var onError: ((String) -> Void)?
 
     /// What the Mac is doing, passed on to the phone as it changes.
     var state = State.idle { didSet { phone?.report() } }
@@ -48,17 +50,17 @@ final class PhoneServer {
     var connected: Bool { phone != nil }
     var listening: Bool { listener != nil }
 
-    /// Listens if it's on and isn't already. `done` hears how that went: nil, or what's wrong, which can also come later.
+    /// Listens if it's on and isn't already. `done` hears once how that went: nil, or what's wrong.
     func resume(_ done: @escaping (String?) -> Void) {
         guard let code, listener == nil else { done(nil); return }
-        let failed = { (error: Error) in done("Can't listen for the phone on port \(Self.port): \(error.localizedDescription)") }
+        let describe = { (error: Error) in "Can't listen for the phone on port \(Self.port): \(error.localizedDescription)" }
         var started = false
         let tcp = NWProtocolTCP.Options()
         tcp.noDelay = true
         let parameters = NWParameters(tls: nil, tcp: tcp)
         parameters.allowLocalEndpointReuse = true
         let listener: NWListener
-        do { listener = try NWListener(using: parameters, on: NWEndpoint.Port(rawValue: Self.port)!) } catch { return failed(error) }
+        do { listener = try NWListener(using: parameters, on: NWEndpoint.Port(rawValue: Self.port)!) } catch { return done(describe(error)) }
         listener.newConnectionHandler = { [weak self] in self?.accept($0, code) }
         listener.stateUpdateHandler = { [weak self, weak listener] state in
             guard let self, self.listener === listener else { return }  // one that was turned off has nothing more to say
@@ -68,7 +70,7 @@ final class PhoneServer {
                 started = true
             case .failed(let error):  // such as a port that's taken
                 self.stop()
-                failed(error)
+                if started { self.onError?(describe(error)) } else { done(describe(error)) }
             default: break
             }
         }
