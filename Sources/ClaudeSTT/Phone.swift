@@ -13,9 +13,9 @@ import Network
 final class PhoneServer {
     enum State: UInt8 {
         case idle
-        case listening  // to the phone
+        case listening  // to the phone being told
         case finishing
-        case busy       // listening to its own mic
+        case busy       // listening to its own mic, or to another phone
     }
 
     static let port: UInt16 = 7780
@@ -25,21 +25,21 @@ final class PhoneServer {
     var onStart: (() -> Void)?
     var onAudio: ((Data) -> Void)?
     var onFinish: (() -> Void)?
-    /// The phone that was connected has gone.
+    /// The phone that started the last dictation has gone.
     var onGone: (() -> Void)?
     /// It was listening and had to stop.
     var onError: ((String) -> Void)?
 
-    /// What the Mac is doing, passed on to the phone as it changes.
-    var state = State.idle { didSet { phone?.report() } }
+    /// What the Mac is doing, passed on to every phone as it changes.
+    var state = State.idle { didSet { connections.forEach { $0.report() } } }
     /// Goes with the state: why the last dictation failed.
     var message = ""
 
     private var listener: NWListener?
     private var ticker: Timer?
     private var connections: [PhoneConnection] = []
-    /// The connection that has shown it knows the code. There's one at a time: a newer one takes over.
-    private var phone: PhoneConnection?
+    /// The one that started the last dictation, the only one whose audio counts.
+    private var speaker: PhoneConnection?
 
     /// The pairing code while this is on; nil is off.
     private(set) var code: String? {
@@ -47,7 +47,7 @@ final class PhoneServer {
         set { UserDefaults.standard.set(newValue, forKey: "phoneCode") }
     }
 
-    var connected: Bool { phone != nil }
+    var connected: Bool { connections.contains { $0.proven } }
     var listening: Bool { listener != nil }
 
     /// Listens if it's on and isn't already. `done` hears once how that went: nil, or what's wrong.
@@ -78,8 +78,9 @@ final class PhoneServer {
         self.listener = listener
         let ticker = Timer(timeInterval: Self.beat, repeats: true) { [weak self] _ in
             guard let self else { return }
-            for connection in self.connections where Date().timeIntervalSince(connection.heard) > Self.patience { connection.close() }
-            self.phone?.report()
+            for connection in self.connections {
+                if Date().timeIntervalSince(connection.heard) > Self.patience { connection.close() } else { connection.report() }
+            }
         }
         RunLoop.main.add(ticker, forMode: .common)  // so it keeps going while a menu or the pairing dialog is open
         self.ticker = ticker
@@ -109,30 +110,32 @@ final class PhoneServer {
     }
 
     fileprivate func received(_ frame: Data, from connection: PhoneConnection) {
-        if phone !== connection {
-            let old = phone
-            phone = connection
-            old?.close()
-        }
         switch frame.first {
         case 1:
             connection.startID = frame.dropFirst().first ?? 0
-            onStart?()
+            if state == .idle {
+                speaker = connection
+                onStart?()
+            }
             connection.report()
-        case 2: onAudio?(Data(frame.dropFirst()))
-        case 3: onFinish?()
+        case 2: if speaker === connection { onAudio?(Data(frame.dropFirst())) }
+        case 3: onFinish?()  // from any phone, like a click on the bubble
         default: break
         }
     }
 
-    fileprivate func closed(_ connection: PhoneConnection) {
-        connections.removeAll { $0 === connection }
-        // A phone that was replaced is gone too: whatever it was dictating won't get any more audio.
-        if phone === connection { phone = nil }
-        if connection.proven { onGone?() }
+    fileprivate func state(for connection: PhoneConnection) -> State {
+        state == .listening && speaker !== connection ? .busy : state
     }
 
-    /// This Mac's IPv4 addresses on Wi-Fi and Ethernet, for typing into the phone.
+    fileprivate func closed(_ connection: PhoneConnection) {
+        connections.removeAll { $0 === connection }
+        guard speaker === connection else { return }
+        speaker = nil
+        onGone?()
+    }
+
+    /// This Mac's IPv4 addresses on Wi-Fi and Ethernet.
     static var addresses: [String] {
         var list: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&list) == 0 else { return [] }
@@ -201,7 +204,7 @@ private final class PhoneConnection {
 
     func report() {
         guard !closed, outbound != nil, let server else { return }
-        let sealed = outbound.seal(Data([server.state.rawValue, startID]) + Data(server.message.utf8))
+        let sealed = outbound.seal(Data([server.state(for: self).rawValue, startID]) + Data(server.message.utf8))
         let length = withUnsafeBytes(of: UInt16(sealed.count).bigEndian) { Data($0) }
         connection.send(content: length + sealed, completion: .idempotent)
     }

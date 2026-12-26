@@ -4,12 +4,20 @@ package wtf.oops.aero.claudestt.core
 data class Pairing(val host: String, val port: Int, val code: String) {
     companion object {
         const val DEFAULT_PORT = 7780
+        private const val QR_PREFIX = "claude-stt://"
         private const val ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 
         /** Null unless [address] is a host or host:port and [code] is a whole pairing code. */
         fun of(address: String, code: String): Pairing? {
             val (host, port) = parseAddress(address) ?: return null
             return Pairing(host, port, normalizeCode(code) ?: return null)
+        }
+
+        /** Reads the QR code the Mac shows, claude-stt://host:port/code. Null if it's some other one. */
+        fun fromQr(text: String): Pairing? {
+            if (!text.startsWith(QR_PREFIX)) return null
+            val parts = text.removePrefix(QR_PREFIX).split("/")
+            return if (parts.size == 2) of(parts[0], parts[1]) else null
         }
 
         fun parseAddress(text: String): Pair<String, Int>? {

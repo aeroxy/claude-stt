@@ -18,6 +18,12 @@ class PairingTest {
     }
 
     @Test
+    fun `reads the Mac's QR code and no other`() {
+        assertEquals(Pairing("192.168.1.20", 7780, "0123456789ABCDEF"), Pairing.fromQr("claude-stt://192.168.1.20:7780/0123456789ABCDEF"))
+        for (text in listOf("", "https://example.com/0123456789ABCDEF", "claude-stt://192.168.1.20:7780", "claude-stt://192.168.1.20:7780/0123")) assertNull(text, Pairing.fromQr(text))
+    }
+
+    @Test
     fun `reads an address with or without a port`() {
         assertEquals("192.168.1.20" to 7780, Pairing.parseAddress(" 192.168.1.20 "))
         assertEquals("mac.local" to 9000, Pairing.parseAddress("mac.local:9000"))

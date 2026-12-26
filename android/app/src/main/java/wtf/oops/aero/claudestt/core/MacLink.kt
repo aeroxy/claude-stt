@@ -17,7 +17,7 @@ enum class MacMode {
     IDLE,
     LISTENING,  // to this phone
     FINISHING,
-    BUSY,  // listening to its own microphone
+    BUSY,  // listening to its own microphone, or to another phone
 }
 
 sealed interface Link {
