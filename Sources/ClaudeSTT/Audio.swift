@@ -117,12 +117,22 @@ final class Mic {
         engine.stop()
     }
 
-    /// Speech sits around -50...-10 dBFS; map that onto 0...1.
     private static func level(_ buffer: AVAudioPCMBuffer) -> Float {
-        guard let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return 0 }
-        var sum: Float = 0
-        for i in 0..<Int(buffer.frameLength) { sum += samples[i] * samples[i] }
-        let db = 20 * log10(max(sqrt(sum / Float(buffer.frameLength)), 1e-6))
+        guard let samples = buffer.floatChannelData?[0] else { return 0 }
+        return level(UnsafeBufferPointer(start: samples, count: Int(buffer.frameLength)))
+    }
+
+    /// The level of a chunk that's already in the socket's format.
+    static func level(pcm: Data) -> Float {
+        level(pcm.withUnsafeBytes { raw in
+            stride(from: 0, to: raw.count - 1, by: 2).map { Float(Int16(littleEndian: raw.loadUnaligned(fromByteOffset: $0, as: Int16.self))) / 32768 }
+        })
+    }
+
+    /// Speech sits around -50...-10 dBFS; map that onto 0...1.
+    private static func level(_ samples: some Collection<Float>) -> Float {
+        guard !samples.isEmpty else { return 0 }
+        let db = 20 * log10(max(sqrt(samples.reduce(0) { $0 + $1 * $1 } / Float(samples.count)), 1e-6))
         return min(max((db + 50) / 40, 0), 1)
     }
 }
