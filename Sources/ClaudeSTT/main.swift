@@ -20,6 +20,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let mic = Mic()
     private let phones = PhoneServer()
     private var fromPhone = false  // this dictation's audio comes from the phone, not the mic
+    private let virtualMic = VirtualMic()
     private var stt: Transcriber?
     private var text = ""
     private let shortcuts = Shortcuts()
@@ -86,6 +87,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // The phone sends its own tail before it says it's finished.
         phones.onFinish = { [unowned self] in if self.mode != .idle && self.mode != .finishing { self.finish(tail: self.fromPhone ? 0 : 0.2) } }
         phones.onGone = { [unowned self] in if self.fromPhone && self.mode == .handsFree { self.finish(tail: 0) } }  // what it heard so far
+        phones.onStream = { [unowned self] in self.virtualMic.start() }
+        phones.onStreamAudio = { [unowned self] in self.virtualMic.play($0) }
+        phones.onStreamEnd = { [unowned self] in self.virtualMic.stop() }
         phones.onError = { [unowned self] problem in
             guard self.mode == .idle else { return }
             self.bubblePanel.orderFrontRegardless()
@@ -378,7 +382,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let micItem = NSMenuItem(title: "Microphone", action: nil, keyEquivalent: "")
         micItem.submenu = mics
         menu.addItem(micItem)
-        menu.addItem(item("Phone…", #selector(setUpPhone), detail: phones.connected ? "Connected" : phones.listening ? "On" : phones.code == nil ? "Off" : "Not listening"))
+        menu.addItem(item("Phone…", #selector(setUpPhone), detail: phones.streaming ? "Microphone" : phones.connected ? "Connected" : phones.listening ? "On" : phones.code == nil ? "Off" : "Not listening"))
         menu.addItem(item("claude-proxy…", #selector(editProxy), detail: Endpoint.base))
         menu.addItem(.separator())
         if !CGPreflightPostEventAccess() {

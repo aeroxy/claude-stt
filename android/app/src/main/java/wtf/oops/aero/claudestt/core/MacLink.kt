@@ -18,6 +18,7 @@ enum class MacMode {
     LISTENING,  // to this phone
     FINISHING,
     BUSY,  // listening to its own microphone, or to another phone
+    STREAMING,  // using this phone as its microphone
 }
 
 sealed interface Link {
@@ -29,7 +30,7 @@ sealed interface Link {
     /** Someone answered, but not with this code. Not trying again. */
     data object WrongCode : Link
 
-    /** [startId] is the last [MacLink.start] the Mac has seen on this connection, and [message] is why its last dictation failed, if it did. */
+    /** [startId] is the last [MacLink.start] or [MacLink.stream] the Mac has seen on this connection, and [message] is why the last try failed, if it did. */
     data class Connected(val mode: MacMode, val startId: Int, val message: String) : Link
 }
 
@@ -86,7 +87,10 @@ class MacLink(private val pairing: Pairing, private val onLink: (Link) -> Unit) 
     /** Starts a dictation. [id] is 1 to 255 and comes back in [Link.Connected.startId]. */
     fun start(id: Int) = send(byteArrayOf(START, id.toByte()))
 
-    /** 16 kHz mono 16-bit little-endian PCM. */
+    /** Makes this phone the Mac's microphone, until [finish]. [id] is as for [start]. */
+    fun stream(id: Int) = send(byteArrayOf(STREAM, id.toByte()))
+
+    /** Mono 16-bit little-endian PCM: 16 kHz for a dictation, 48 kHz as the microphone. */
     fun audio(pcm: ByteArray) = send(byteArrayOf(AUDIO) + pcm)
 
     fun finish() = send(byteArrayOf(FINISH))
@@ -147,6 +151,7 @@ class MacLink(private val pairing: Pairing, private val onLink: (Link) -> Unit) 
         const val START: Byte = 1
         const val AUDIO: Byte = 2
         const val FINISH: Byte = 3
+        const val STREAM: Byte = 4
         const val BEAT_MS = 2_000L
         const val PATIENCE_MS = 6_000
     }
