@@ -11,7 +11,12 @@ import Network
 ///
 /// Each side sends something at least every 2 s and hangs up after 6 s of silence. Its other half is android/app/src/main/java/wtf/oops/aero/claudestt/core/MacLink.kt.
 final class PhoneServer {
-    enum State: UInt8 { case idle, listening, finishing }
+    enum State: UInt8 {
+        case idle
+        case listening  // to the phone
+        case finishing
+        case busy       // listening to its own mic
+    }
 
     static let port: UInt16 = 7780
     fileprivate static let beat: TimeInterval = 2
@@ -22,7 +27,6 @@ final class PhoneServer {
     var onFinish: (() -> Void)?
     /// The phone that was connected has gone.
     var onGone: (() -> Void)?
-    var onError: ((String) -> Void)?
 
     /// What the Mac is doing, passed on to the phone as it changes.
     var state = State.idle { didSet { phone?.report() } }
@@ -42,21 +46,32 @@ final class PhoneServer {
     }
 
     var connected: Bool { phone != nil }
+    var listening: Bool { listener != nil }
 
-    /// Listens if it was left on.
-    func resume() {
-        guard let code, listener == nil else { return }
+    /// Listens if it's on and isn't already. `done` hears how that went: nil, or what's wrong.
+    func resume(_ done: @escaping (String?) -> Void) {
+        guard let code, listener == nil else { done(nil); return }
+        var done: ((String?) -> Void)? = done
+        let failed = { [weak self] (error: Error) in
+            self?.stop()
+            done?("Can't listen for the phone on port \(Self.port): \(error.localizedDescription)")
+            done = nil
+        }
         let tcp = NWProtocolTCP.Options()
         tcp.noDelay = true
         let parameters = NWParameters(tls: nil, tcp: tcp)
         parameters.allowLocalEndpointReuse = true
         let listener: NWListener
-        do { listener = try NWListener(using: parameters, on: NWEndpoint.Port(rawValue: Self.port)!) } catch { failed(error); return }
+        do { listener = try NWListener(using: parameters, on: NWEndpoint.Port(rawValue: Self.port)!) } catch { return failed(error) }
         listener.newConnectionHandler = { [weak self] in self?.accept($0, code) }
-        listener.stateUpdateHandler = { [weak self] state in
-            guard case .failed(let error) = state else { return }
-            self?.stop()
-            self?.failed(error)
+        listener.stateUpdateHandler = { state in
+            switch state {
+            case .ready:
+                done?(nil)
+                done = nil
+            case .failed(let error): failed(error)  // such as a port that's taken
+            default: break
+            }
         }
         listener.start(queue: .main)
         self.listener = listener
@@ -70,10 +85,7 @@ final class PhoneServer {
     }
 
     /// Always with a new code, so turning it off and on again shuts out every phone that had the old one.
-    func turnOn() {
-        code = PairingCode.random()
-        resume()
-    }
+    func turnOn() { code = PairingCode.random() }
 
     func turnOff() {
         code = nil
@@ -85,10 +97,6 @@ final class PhoneServer {
         listener = nil
         ticker?.invalidate()
         connections.forEach { $0.close() }
-    }
-
-    private func failed(_ error: Error) {
-        onError?("Can't listen for the phone on port \(Self.port): \(error.localizedDescription)")
     }
 
     private func accept(_ connection: NWConnection, _ code: String) {
@@ -133,7 +141,8 @@ final class PhoneServer {
                   String(cString: entry.ifa_name).hasPrefix("en") else { return nil }
             var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
             guard getnameinfo(address, socklen_t(address.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 else { return nil }
-            return String(cString: host)
+            let text = String(cString: host)
+            return text.hasPrefix("169.254.") ? nil : text  // self-assigned: that interface isn't on a network
         }
     }
 }
@@ -217,6 +226,7 @@ private final class PhoneConnection {
     }
 
     private func read(_ count: Int, _ then: @escaping (Data) -> Void) {
+        guard count > 0 else { close(); return }  // receive would never call back
         connection.receive(minimumIncompleteLength: count, maximumLength: count) { [weak self] data, _, _, _ in
             guard let self, !self.closed else { return }
             guard let data, data.count == count else { self.close(); return }

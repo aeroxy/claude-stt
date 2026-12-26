@@ -58,7 +58,7 @@ private fun TalkScreen(dictation: Dictation, pairing: Pairing, onTap: () -> Unit
     val (title, detail) = when {
         recording -> stringResource(R.string.listening) to stringResource(R.string.listening_hint)
         finishing -> stringResource(R.string.finishing) to ""
-        link is Link.Connected && mode == MacMode.LISTENING -> stringResource(R.string.mac_listening) to stringResource(R.string.listening_hint)
+        mode == MacMode.BUSY -> stringResource(R.string.mac_listening) to stringResource(R.string.listening_hint)
         link is Link.Connected -> stringResource(R.string.ready) to link.message.ifEmpty { stringResource(R.string.ready_hint) }
         link == Link.WrongCode -> stringResource(R.string.wrong_code) to stringResource(R.string.wrong_code_hint)
         link == Link.Unreachable -> stringResource(R.string.unreachable) to stringResource(R.string.unreachable_hint, pairing.host)
@@ -76,7 +76,7 @@ private fun TalkScreen(dictation: Dictation, pairing: Pairing, onTap: () -> Unit
             TopAppBar(
                 title = { Text(stringResource(R.string.app_name)) },
                 actions = {
-                    IconButton(onClick = onEdit) { Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.pair_title)) }
+                    IconButton(onClick = onEdit, enabled = dictation.phase == Phase.READY) { Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.pair_title)) }
                 },
             )
         },
@@ -87,7 +87,7 @@ private fun TalkScreen(dictation: Dictation, pairing: Pairing, onTap: () -> Unit
             verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         ) {
             TalkButton(
-                listening = recording || (mode == MacMode.LISTENING && !finishing),
+                listening = recording || (mode == MacMode.BUSY && !finishing),
                 busy = finishing || link == Link.Connecting,
                 enabled = mode != null && !finishing,
                 level = dictation.level,
@@ -142,7 +142,7 @@ private fun PairScreen(current: Pairing?, onBack: (() -> Unit)?, onPair: (Pairin
     var address by rememberSaveable {
         mutableStateOf(current?.run { if (port == Pairing.DEFAULT_PORT) host else "$host:$port" }.orEmpty())
     }
-    var code by rememberSaveable { mutableStateOf("") }
+    var code by rememberSaveable { mutableStateOf(current?.code.orEmpty()) }
     val pairing = Pairing.of(address, code)
     Scaffold(
         topBar = {

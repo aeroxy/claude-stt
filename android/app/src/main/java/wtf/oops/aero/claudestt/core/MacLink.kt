@@ -2,7 +2,6 @@ package wtf.oops.aero.claudestt.core
 
 import java.io.DataInputStream
 import java.io.IOException
-import java.io.OutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.nio.ByteBuffer
@@ -14,7 +13,12 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /** What the Mac is doing, in the order of its wire values. */
-enum class MacMode { IDLE, LISTENING, FINISHING }
+enum class MacMode {
+    IDLE,
+    LISTENING,  // to this phone
+    FINISHING,
+    BUSY,  // listening to its own microphone
+}
 
 sealed interface Link {
     data object Connecting : Link
@@ -37,10 +41,14 @@ sealed interface Link {
 class MacLink(private val pairing: Pairing, private val onLink: (Link) -> Unit) {
 
     /** Seals and writes on the writer's thread alone, so frames go out in the order of their nonces. */
-    private class Outgoing(private val stream: OutputStream, private val cipher: FrameCipher) {
+    private class Outgoing(private val socket: Socket, private val cipher: FrameCipher) {
         fun write(frame: ByteArray) {
             val sealed = cipher.seal(frame)
-            stream.write(ByteBuffer.allocate(2 + sealed.size).putShort(sealed.size.toShort()).put(sealed).array())
+            try {
+                socket.getOutputStream().write(ByteBuffer.allocate(2 + sealed.size).putShort(sealed.size.toShort()).put(sealed).array())
+            } catch (_: IOException) {
+                socket.close()  // which ends the reader's wait
+            }
         }
     }
 
@@ -67,10 +75,11 @@ class MacLink(private val pairing: Pairing, private val onLink: (Link) -> Unit) 
             } catch (_: InterruptedException) {
             }
         }
+        writer.shutdown()
     }
 
     init {
-        writer.scheduleWithFixedDelay({ write(outgoing, byteArrayOf(STILL_HERE)) }, BEAT_MS, BEAT_MS, TimeUnit.MILLISECONDS)
+        writer.scheduleWithFixedDelay({ outgoing?.write(byteArrayOf(STILL_HERE)) }, BEAT_MS, BEAT_MS, TimeUnit.MILLISECONDS)
     }
 
     /** Starts a dictation. [id] is 1 to 255 and comes back in [Link.Connected.startId]. */
@@ -92,16 +101,8 @@ class MacLink(private val pairing: Pairing, private val onLink: (Link) -> Unit) 
     private fun send(frame: ByteArray) {
         val outgoing = outgoing ?: return
         try {
-            writer.execute { write(outgoing, frame) }
+            writer.execute { outgoing.write(frame) }
         } catch (_: RejectedExecutionException) {  // closed meanwhile
-        }
-    }
-
-    private fun write(outgoing: Outgoing?, frame: ByteArray) {
-        try {
-            outgoing?.write(frame)
-        } catch (_: IOException) {
-            socket?.close()  // which ends the reader's wait
         }
     }
 
@@ -131,7 +132,7 @@ class MacLink(private val pairing: Pairing, private val onLink: (Link) -> Unit) 
                 throw if (outgoing == null) WrongCodeException() else IOException(e)
             }
             if (outgoing == null) {
-                outgoing = Outgoing(socket.getOutputStream(), FrameCipher(pairing.code, salt, "phone to mac"))
+                outgoing = Outgoing(socket, FrameCipher(pairing.code, salt, "phone to mac"))
                 send(byteArrayOf(STILL_HERE))  // shows the Mac that this phone has the code
             }
             val mode = MacMode.entries.getOrNull(frame[0].toInt()) ?: throw IOException("Unknown state ${frame[0]}")

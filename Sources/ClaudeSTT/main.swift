@@ -83,15 +83,15 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             stt.send($0)
             self.bubble.setLevel(Mic.level(pcm: $0))
         }
-        phones.onFinish = { [unowned self] in if self.mode != .idle && self.mode != .finishing { self.finish() } }
-        phones.onGone = { [unowned self] in if self.fromPhone && self.mode == .handsFree { self.finish() } }  // what it heard so far
-        phones.onError = { [unowned self] message in
-            guard self.mode == .idle else { return }
+        // The phone sends its own tail before it says it's finished.
+        phones.onFinish = { [unowned self] in if self.mode != .idle && self.mode != .finishing { self.finish(tail: self.fromPhone ? 0 : 0.2) } }
+        phones.onGone = { [unowned self] in if self.fromPhone && self.mode == .handsFree { self.finish(tail: 0) } }  // what it heard so far
+        phones.resume { [unowned self] problem in
+            guard let problem, self.mode == .idle else { return }
             self.bubblePanel.orderFrontRegardless()
-            self.balloon.show(message, .error)
+            self.balloon.show(problem, .error)
             self.idle(after: 4)
         }
-        phones.resume()
 
         AVCaptureDevice.requestAccess(for: .audio) { _ in }
         Logger().notice("permissions: input monitoring \(CGPreflightListenEventAccess(), privacy: .public), post events \(CGPreflightPostEventAccess(), privacy: .public), accessibility \(AXIsProcessTrusted(), privacy: .public)")
@@ -222,13 +222,13 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if text.isEmpty { balloon.show("Listening…", .placeholder, hint: hint) } else { balloon.show(text, .live, hint: hint) }
     }
 
-    private func finish() {
+    /// `tail` is how much longer to listen, so the last syllable isn't clipped.
+    private func finish(tail: TimeInterval = 0.2) {
         guard let stt else { return }
         mode = .finishing
         bubble.state = .finishing
         balloon.show(text.isEmpty ? "Listening…" : text, text.isEmpty ? .placeholder : .final)
-        // A short tail so the last syllable isn't clipped.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + tail) { [weak self] in
             guard let self, self.stt === stt else { return }
             self.mic.stop()
             DispatchQueue.main.async {  // after the chunks already queued
@@ -276,7 +276,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func reportToPhone() {
         switch mode {
         case .idle: phones.state = .idle
-        case .hold, .speculative, .handsFree: phones.state = .listening
+        case .hold, .speculative, .handsFree: phones.state = fromPhone ? .listening : .busy
         case .finishing: phones.state = .finishing
         }
     }
@@ -375,7 +375,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let micItem = NSMenuItem(title: "Microphone", action: nil, keyEquivalent: "")
         micItem.submenu = mics
         menu.addItem(micItem)
-        menu.addItem(item("Phone…", #selector(setUpPhone), detail: phones.connected ? "Connected" : phones.code == nil ? "Off" : "On"))
+        menu.addItem(item("Phone…", #selector(setUpPhone), detail: phones.connected ? "Connected" : phones.listening ? "On" : phones.code == nil ? "Off" : "Not listening"))
         menu.addItem(item("claude-proxy…", #selector(editProxy), detail: Endpoint.base))
         menu.addItem(.separator())
         if !CGPreflightPostEventAccess() {
@@ -459,17 +459,30 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Turns the phone on, or shows what to type into it.
     @objc private func setUpPhone() {
-        let alert = NSAlert()
-        guard let code = phones.code else {
+        if phones.code == nil {
+            let alert = NSAlert()
             alert.messageText = "Dictate from your Android phone?"
             alert.informativeText = "claude-stt will accept connections from your network on port \(PhoneServer.port), only from a phone that has the code it shows you next."
             alert.addButton(withTitle: "Turn On")
             alert.addButton(withTitle: "Cancel")
             NSApp.activate()
-            if alert.runModal() == .alertFirstButtonReturn {
-                phones.turnOn()
-                setUpPhone()
-            }
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+            phones.turnOn()
+        }
+        phones.resume { [unowned self] problem in
+            // Not straight from here: this may be a block on the main queue, and the phone would get no answer until the dialog closed.
+            RunLoop.main.perform { self.showPairing(problem) }
+        }
+    }
+
+    private func showPairing(_ problem: String?) {
+        guard let code = phones.code else { return }
+        let alert = NSAlert()
+        if let problem {
+            alert.messageText = "Your phone can't connect"
+            alert.informativeText = problem
+            NSApp.activate()
+            alert.runModal()
             return
         }
         let addresses = PhoneServer.addresses
