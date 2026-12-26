@@ -1,5 +1,4 @@
-import AVFoundation
-import CoreAudio
+import AudioToolbox
 
 /// A connected device with at least one input channel. `uid` survives reconnects; `id` doesn't.
 struct AudioInput {
@@ -65,90 +64,69 @@ struct AudioInput {
     }
 }
 
-/// Turns PCM in any format into what the voice socket takes: 16 kHz mono 16-bit little-endian.
-final class PCMConverter {
-    static let format = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16000, channels: 1, interleaved: true)!
-    private let converter: AVAudioConverter
-    private let ratio: Double
-
-    init?(from input: AVAudioFormat) {
-        guard let converter = AVAudioConverter(from: input, to: Self.format) else { return nil }
-        converter.downmix = true
-        self.converter = converter
-        ratio = Self.format.sampleRate / input.sampleRate
-    }
-
-    func convert(_ buffer: AVAudioPCMBuffer) -> Data {
-        let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 64
-        guard let out = AVAudioPCMBuffer(pcmFormat: Self.format, frameCapacity: capacity) else { return Data() }
-        var fed = false
-        converter.convert(to: out, error: nil) { _, status in
-            if fed { status.pointee = .noDataNow; return nil }
-            fed = true
-            status.pointee = .haveData
-            return buffer
-        }
-        return Data(bytes: out.int16ChannelData![0], count: Int(out.frameLength) * 2)
-    }
-}
-
 /// The microphone as socket-ready chunks plus a 0...1 voice level, both delivered on main.
+///
+/// An audio queue, because an AVAudioEngine goes silent when it's given another device than the default input, or when the default changes under it, which the phone does as a microphone.
 final class Mic {
+    /// What the voice socket takes: 16 kHz mono 16-bit little-endian. The queue converts to it.
+    static let format = AudioStreamBasicDescription(mSampleRate: 16000, mFormatID: kAudioFormatLinearPCM, mFormatFlags: kLinearPCMFormatFlagIsSignedInteger | kLinearPCMFormatFlagIsPacked, mBytesPerPacket: 2, mFramesPerPacket: 1, mBytesPerFrame: 2, mChannelsPerFrame: 1, mBitsPerChannel: 16, mReserved: 0)
+    private static let chunkBytes: UInt32 = 2560  // 80 ms
+
     var onChunk: ((Data) -> Void)?
     var onLevel: ((Float) -> Void)?
-    private var engine: AVAudioEngine?
+    /// The device it started on, for the log.
+    private(set) var device: AudioDeviceID?
+    private var queue: AudioQueueRef?
+    private var session = 0
+    private let delivery = DispatchQueue(label: "mic")  // not main: stopping, on main, waits for what's being delivered
 
-    /// Records from the input with this UID, or the system default when it's nil or not connected. A fresh engine each time, so it never holds on to a device that has since gone.
+    /// Records from the input with this UID, or the system default when it's nil or not connected.
     func start(device uid: String?) throws {
-        let engine = AVAudioEngine()
-        let input = engine.inputNode
-        if let uid, var id = AudioInput.all().first(where: { $0.uid == uid })?.id, let unit = input.audioUnit {
-            AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &id, UInt32(MemoryLayout<AudioDeviceID>.size))
-        }
-        let format = input.outputFormat(forBus: 0)
-        guard format.sampleRate > 0, let converter = PCMConverter(from: format) else { throw MicError.noInput }
-        input.installTap(onBus: 0, bufferSize: 4096, format: format) { [weak self] buffer, _ in
-            let data = converter.convert(buffer)
-            let level = Self.level(buffer)
+        stop()
+        let mine = session
+        var format = Self.format
+        var new: AudioQueueRef?
+        AudioQueueNewInputWithDispatchQueue(&new, &format, 0, delivery) { [weak self] queue, buffer, _, _, _ in
+            let data = Data(bytes: buffer.pointee.mAudioData, count: Int(buffer.pointee.mAudioDataByteSize))
+            AudioQueueEnqueueBuffer(queue, buffer, 0, nil)
+            let level = Self.level(pcm: data)
             DispatchQueue.main.async {
-                self?.onLevel?(level)
-                if !data.isEmpty { self?.onChunk?(data) }
+                guard let self, self.session == mine, !data.isEmpty else { return }
+                self.onLevel?(level)
+                self.onChunk?(data)
             }
         }
-        engine.prepare()
-        do { try engine.start() } catch { input.removeTap(onBus: 0); throw error }
-        self.engine = engine
-    }
-
-    /// The device the running engine records from, for the log.
-    var device: AudioDeviceID? {
-        guard let unit = engine?.inputNode.audioUnit else { return nil }
-        var id = AudioDeviceID(0)
-        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
-        return AudioUnitGetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &id, &size) == noErr ? id : nil
+        guard let new else { throw MicError.noInput }
+        queue = new
+        let chosen = AudioInput.all().first { $0.uid == uid }
+        if let chosen {
+            var uid = chosen.uid as CFString
+            withUnsafePointer(to: &uid) { _ = AudioQueueSetProperty(new, kAudioQueueProperty_CurrentDevice, $0, UInt32(MemoryLayout<CFString>.size)) }
+        }
+        for _ in 0..<5 {
+            var buffer: AudioQueueBufferRef?
+            AudioQueueAllocateBuffer(new, Self.chunkBytes, &buffer)
+            if let buffer { AudioQueueEnqueueBuffer(new, buffer, 0, nil) }
+        }
+        guard AudioQueueStart(new, nil) == noErr else {
+            stop()
+            throw MicError.noInput
+        }
+        device = chosen?.id ?? AudioInput.defaultID
     }
 
     func stop() {
-        guard let engine else { return }
-        self.engine = nil
-        engine.inputNode.removeTap(onBus: 0)
-        engine.stop()
-    }
-
-    private static func level(_ buffer: AVAudioPCMBuffer) -> Float {
-        guard let samples = buffer.floatChannelData?[0] else { return 0 }
-        return level(UnsafeBufferPointer(start: samples, count: Int(buffer.frameLength)))
-    }
-
-    /// The level of a chunk that's already in the socket's format.
-    static func level(pcm: Data) -> Float {
-        level(pcm.withUnsafeBytes { raw in
-            stride(from: 0, to: raw.count - 1, by: 2).map { Float(Int16(littleEndian: raw.loadUnaligned(fromByteOffset: $0, as: Int16.self))) / 32768 }
-        })
+        session += 1
+        device = nil
+        if let queue { AudioQueueDispose(queue, true) }
+        queue = nil
     }
 
     /// Speech sits around -50...-10 dBFS; map that onto 0...1.
-    private static func level(_ samples: some Collection<Float>) -> Float {
+    static func level(pcm: Data) -> Float {
+        let samples = pcm.withUnsafeBytes { raw in
+            stride(from: 0, to: raw.count - 1, by: 2).map { Float(Int16(littleEndian: raw.loadUnaligned(fromByteOffset: $0, as: Int16.self))) / 32768 }
+        }
         guard !samples.isEmpty else { return 0 }
         let db = 20 * log10(max(sqrt(samples.reduce(0) { $0 + $1 * $1 } / Float(samples.count)), 1e-6))
         return min(max((db + 50) / 40, 0), 1)
