@@ -49,10 +49,12 @@ final class VirtualMic {
         set { UserDefaults.standard.set(newValue, forKey: "replacedInput") }
     }
 
-    /// Nil, or why it can't.
+    /// Nil, or why it can't. When another phone takes over, BlackHole stays the default input all along.
     func start() -> String? {
-        stop()
-        guard let device = AudioInput.all().first(where: { $0.uid == Self.uid }) else {
+        stopPlaying()
+        let inputs = AudioInput.all()
+        guard let device = inputs.first(where: { $0.uid == Self.uid }) else {
+            restoreInput()
             return "To use the phone as a microphone, install BlackHole 2ch on your Mac"
         }
         waiting.withLock { $0 = Waiting() }
@@ -67,21 +69,27 @@ final class VirtualMic {
             try unit.allocateRenderResources()
             try unit.startHardware()
             self.unit = unit
-            if let current = AudioInput.all().first(where: { $0.id == AudioInput.defaultID }), current.uid != Self.uid {
+            let id = AudioInput.defaultID
+            if let current = inputs.first(where: { $0.id == id }), id != device.id {
                 replaced = current.uid
                 AudioInput.defaultID = device.id
             }
             return nil
         } catch {
+            restoreInput()
             return "Can't play into BlackHole: \(error.localizedDescription)"
         }
     }
 
     func stop() {
+        stopPlaying()
+        restoreInput()
+    }
+
+    private func stopPlaying() {
         unit?.stopHardware()
         unit?.deallocateRenderResources()
         unit = nil
-        restoreInput()
     }
 
     /// Also for when the app starts, in case it didn't get to do this the last time.
@@ -91,8 +99,9 @@ final class VirtualMic {
         let inputs = AudioInput.all()
         // If it isn't BlackHole anymore, someone has picked another one since.
         guard inputs.contains(where: { $0.uid == Self.uid && $0.id == AudioInput.defaultID }) else { return }
-        // A Bluetooth one may have gone meanwhile, and BlackHole would leave the Mac deaf.
-        if let input = inputs.first(where: { $0.uid == uid }) ?? inputs.first(where: { $0.uid != Self.uid }) { AudioInput.defaultID = input.id }
+        // A Bluetooth one may have gone meanwhile, and BlackHole would leave the Mac deaf. So would most other virtual ones.
+        let others = inputs.filter { $0.uid != Self.uid }
+        if let input = others.first(where: { $0.uid == uid }) ?? others.first(where: { $0.transport != "virt" }) ?? others.first { AudioInput.defaultID = input.id }
     }
 
     func play(_ pcm: Data) {
