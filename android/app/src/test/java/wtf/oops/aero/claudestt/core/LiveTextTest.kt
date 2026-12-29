@@ -9,13 +9,13 @@ class LiveTextTest {
     private class Box(var text: String = "", var at: Int = text.length) : Cursor {
         var deleted = 0
         var tells = true
-        /** The cursor moves right after it was asked for. */
-        var slips = false
+        /** The second look at the cursor doesn't confirm the first. */
+        var unsure = false
 
         override fun before(length: Int) = if (tells) text.substring(maxOf(0, at - length), at) else null
 
         override fun replace(delete: Int, insert: String): Boolean {
-            if (slips) return false
+            if (unsure) return false
             text = text.removeRange(at - delete, at).let { it.substring(0, at - delete) + insert + it.substring(at - delete) }
             at += insert.length - delete
             deleted += delete
@@ -81,11 +81,26 @@ class LiveTextTest {
         val box = Box()
         val live = LiveText(box)
         live.write("hello wor")
-        box.slips = true
+        box.unsure = true
         assertFalse(live.write("hello there"))
-        box.slips = false
+        box.unsure = false
+        box.at = 2
+        assertFalse(live.write("hello there"))
+        box.at = box.text.length
         assertFalse(live.write("hello there"))
         assertEquals("hello wor", box.text)
+    }
+
+    @Test
+    fun `tries again with the next words if the cursor couldn't be confirmed`() {
+        val box = Box()
+        val live = LiveText(box)
+        live.write("hello wor")
+        box.unsure = true
+        assertFalse(live.write("hello there"))
+        box.unsure = false
+        assertTrue(live.write("hello there, Bob"))
+        assertEquals("hello there, Bob", box.text)
     }
 
     @Test
@@ -148,6 +163,15 @@ class LiveTextTest {
         assertEquals("", beforeCursor("", 0, 0, 5))
         assertEquals("something is selected", null, beforeCursor("one two", 0, 3, 3))
         for (nowhere in listOf(-1, 8, 1000)) assertEquals("$nowhere", null, beforeCursor("one two", nowhere, nowhere, 3))
+    }
+
+    @Test
+    fun `knows where the cursor is only if the app says so and nothing is selected`() {
+        assertEquals(107, cursorAt(100, "one two", 7, 7))
+        assertEquals("the second look, which asks for no text", 107, cursorAt(107, "", 0, 0))
+        assertEquals("no offset", -1, cursorAt(-1, "one two", 7, 7))
+        assertEquals("something is selected from there on", -1, cursorAt(107, "one", 0, 3))
+        assertEquals("nonsense that adds up", -1, cursorAt(108, "", -1, -1))
     }
 
     @Test
