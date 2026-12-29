@@ -5,19 +5,14 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
-/** claude-proxy's voice socket behind a gateway that asks for a key, for dictating into the phone itself. */
-class VoiceServer private constructor(private val base: HttpUrl, val key: String) {
-    /** As it can be typed. */
-    val address: String get() = base.toString().removePrefix("https://").removeSuffix("/")
-
-    val socket: HttpUrl get() = base.newBuilder().addPathSegments(PATH).build()
+/** Where claude-proxy's voice socket can be reached, for dictating into the phone itself. [key] is null if nothing there asks for one. */
+class VoiceServer private constructor(val url: HttpUrl, val key: String?) {
+    val address: String get() = url.toString()
 
     /** Starts a dictation. [onEnd] is as for [Transcriber]. */
-    fun transcribe(onEnd: (text: String, problem: Transcriber.Problem?) -> Unit) = Transcriber(client, socket, key, onEnd)
+    fun transcribe(onEnd: (text: String, problem: Transcriber.Problem?) -> Unit) = Transcriber(client, url, key, onEnd)
 
     companion object {
-        private const val PATH = "claude_code/speech_to_text/voice_stream"
-
         private val client by lazy {
             OkHttpClient.Builder()
                 // A gateway may send strangers to another website. Following would hide that the key is wrong.
@@ -28,22 +23,25 @@ class VoiceServer private constructor(private val base: HttpUrl, val key: String
                 .build()
         }
 
-        /** Null unless both are usable. */
+        /** Null unless the address is usable, and the key too if there is one. */
         fun of(address: String, key: String): VoiceServer? {
-            return VoiceServer(parseAddress(address) ?: return null, normalizeKey(key) ?: return null)
+            val url = parseAddress(address) ?: return null
+            return VoiceServer(url, if (key.isBlank()) null else normalizeKey(key) ?: return null)
         }
 
-        /** Takes a host, with a port or path if it has one. Only over TLS, since the key goes with every request. */
+        /** Takes the whole address and leaves its path and query alone, since a gateway can put the socket anywhere. Without a scheme it's HTTPS. */
         fun parseAddress(text: String): HttpUrl? {
             val typed = text.trim()
-            val scheme = typed.substringBefore("://", "https").lowercase()
-            if (scheme != "https" && scheme != "wss") return null
-            val rest = typed.substringAfter("://").trimEnd('/').removeSuffix("/$PATH").trimEnd('/')
-            val base = "https://$rest".toHttpUrlOrNull() ?: return null
-            return base.takeIf { it.query == null && it.fragment == null && it.username.isEmpty() && it.password.isEmpty() }
+            val scheme = when (typed.substringBefore("://", "https").lowercase()) {
+                "https", "wss" -> "https"
+                "http", "ws" -> "http"
+                else -> return null
+            }
+            val url = "$scheme://${typed.substringAfter("://")}".toHttpUrlOrNull() ?: return null
+            return url.takeIf { it.fragment == null && it.username.isEmpty() && it.password.isEmpty() }
         }
 
-        /** Null for what a header can't carry, or no gateway would hand out. */
-        fun normalizeKey(text: String): String? = text.trim().takeIf { key -> key.length in 16..4096 && key.all { it in '!'..'~' } }
+        /** Null for what a header can't carry. */
+        fun normalizeKey(text: String): String? = text.trim().takeIf { key -> key.length in 1..4096 && key.all { it in '!'..'~' } }
     }
 }

@@ -36,19 +36,21 @@
     <string name="pair_connect">Connect</string>
 
     <!-- Setting up the bubble -->
-    <string name="bubble_offer">The bot can also write into the apps on this phone, through a server of yours instead of the Mac.</string>
+    <string name="bubble_offer">The bot can also write into the apps on this phone. For that it needs an address where it can reach claude-proxy.</string>
     <string name="bubble_set_up">Set up the bubble</string>
     <string name="bubble_title">Dictate on this phone</string>
     <string name="bubble_body">The bot floats over other apps while you\'re in a text box. Tap it, talk, tap it again, and the text goes where the cursor is. It needs three things.</string>
     <string name="bubble_ready">All set. Tap a text box in any app and the bot shows up.</string>
     <string name="bubble_done">Done</string>
     <string name="bubble_server">Server</string>
-    <string name="bubble_key">Key</string>
+    <string name="bubble_key">Key (optional)</string>
     <string name="bubble_scan_key">Scan the key</string>
     <string name="bubble_scan_not_a_key">That QR code isn\'t a key.</string>
     <string name="bubble_scan_no_camera">Scanning needs the camera. Allow it in Android\'s settings for this app, or type in the key.</string>
-    <string name="bubble_bad_address">It has to be an address with HTTPS, such as stt.example.com.</string>
-    <string name="bubble_bad_key">A key has at least 16 characters and no spaces.</string>
+    <string name="bubble_address_hint">The whole address of the voice socket. On claude-proxy itself the path is /claude_code/speech_to_text/voice_stream.</string>
+    <string name="bubble_plain_address">Without HTTPS, others on the network can hear what you say and read the key. Use it only on one you trust.</string>
+    <string name="bubble_bad_address">That isn\'t an address. It starts with https:// or http://.</string>
+    <string name="bubble_bad_key">A key can\'t have spaces or accents in it.</string>
     <string name="bubble_save">Save</string>
     <string name="bubble_checking">Checking…</string>
     <string name="bubble_mic">Microphone</string>

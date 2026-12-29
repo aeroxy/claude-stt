@@ -5,33 +5,34 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class VoiceServerTest {
-    private val key = "0123456789abcdef0123456789abcdef"
-
     @Test
-    fun `finds the voice socket however the address was typed`() {
-        val socket = "/claude_code/speech_to_text/voice_stream"
-        for (typed in listOf("stt.example.com", " stt.example.com/ ", "https://stt.example.com", "wss://stt.example.com/", "WSS://STT.example.com", "wss://stt.example.com$socket")) {
-            val server = VoiceServer.of(typed, " $key\n")!!
-            assertEquals(typed, "https://stt.example.com$socket", server.socket.toString())
-            assertEquals(typed, "stt.example.com", server.address)
-            assertEquals(key, server.key)
-        }
-        val server = VoiceServer.of("stt.example.com:8443/some/path//", key)!!
-        assertEquals("https://stt.example.com:8443/some/path$socket", server.socket.toString())
-        assertEquals("stt.example.com:8443/some/path", server.address)
-    }
-
-    @Test
-    fun `turns down an address that would send the key in the clear, or isn't one`() {
-        for (typed in listOf("", "http://stt.example.com", "ws://stt.example.com", "ftp://stt.example.com", "a b", "stt.example.com?x=1", "stt.example.com#x", "me:secret@stt.example.com", "stt.example.com:port")) {
-            assertNull(typed, VoiceServer.of(typed, key))
+    fun `takes the address as it is`() {
+        for ((typed, url) in listOf(
+            "https://stt.example.com/any/path" to "https://stt.example.com/any/path",
+            " wss://stt.example.com/any/path\n" to "https://stt.example.com/any/path",
+            "stt.example.com:8443/any/path/?language=zh" to "https://stt.example.com:8443/any/path/?language=zh",
+            "http://192.168.1.20:7777/claude_code/speech_to_text/voice_stream" to "http://192.168.1.20:7777/claude_code/speech_to_text/voice_stream",
+            "WS://mac.local:7777/voice" to "http://mac.local:7777/voice",
+            "https://stt.example.com" to "https://stt.example.com/",
+        )) {
+            val server = VoiceServer.of(typed, "")!!
+            assertEquals(typed, url, server.address)
+            assertEquals("saved and read again", url, VoiceServer.of(server.address, "")!!.address)
         }
     }
 
     @Test
-    fun `turns down what can't be a key`() {
-        for (typed in listOf("", "short", "0123456789abcdef 0123456789abcdef", "0123456789abcdef\n0123456789abcdef", "0123456789abcdé0123456789abcdef", "x".repeat(5000))) {
-            assertNull(typed, VoiceServer.of("stt.example.com", typed))
+    fun `turns down what isn't an address`() {
+        for (typed in listOf("", "https://", "ftp://stt.example.com", "a b", "stt.example.com/#x", "https://me:secret@stt.example.com", "stt.example.com:port")) {
+            assertNull(typed, VoiceServer.of(typed, ""))
         }
+    }
+
+    @Test
+    fun `does without a key, but not with a broken one`() {
+        val address = "https://stt.example.com/voice"
+        for (none in listOf("", " \n")) assertNull(VoiceServer.of(address, none)!!.key)
+        assertEquals("the-key", VoiceServer.of(address, " the-key\n")!!.key)
+        for (typed in listOf("two words", "two\nlines", "clé", "x".repeat(5000))) assertNull(typed, VoiceServer.of(address, typed))
     }
 }
