@@ -13,7 +13,7 @@ import org.json.JSONObject
 /**
  * One dictation over claude-proxy's voice socket, like Transcriber.swift on the Mac. What's said before the socket opens is held and sent once it does.
  *
- * [onText] gets the whole transcript so far, again and again. [onEnd] is called once, unless it's cancelled first: with everything that was heard, even if something went wrong. Both come on any thread.
+ * [onText] gets the whole transcript so far, each time it has changed. [onEnd] is called once, unless it's cancelled first: with everything that was heard, even if something went wrong. Both come on any thread.
  */
 class Transcriber(client: OkHttpClient, url: HttpUrl, key: String?, private val onText: (String) -> Unit = {}, private val onEnd: (text: String, problem: Problem?) -> Unit) {
     sealed interface Problem {
@@ -85,7 +85,7 @@ class Transcriber(client: OkHttpClient, url: HttpUrl, key: String?, private val 
             "TranscriptText" -> {
                 val new = (json.opt("data") as? String).orEmpty().trim()
                 synchronized(this) {
-                    if (ended) return
+                    if (ended || new == text) return
                     text = new
                 }
                 onText(new)

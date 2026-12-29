@@ -26,7 +26,7 @@ class LiveText(private val cursor: Cursor) {
         if (text == written) return !lost || !started
         if (lost) return false
         val before = cursor.before(written.length) ?: return false
-        if (before != written) {
+        if (before.plain() != written.plain()) {
             lost = true
             return false
         }
@@ -35,7 +35,14 @@ class LiveText(private val cursor: Cursor) {
         written = text
         return true
     }
+
+    /** Web editors keep some spaces as non-breaking ones. */
+    private fun String.plain() = replace('\u00A0', ' ')
 }
+
+/** The [length] characters before the cursor, from what an app says about the text around it, which can be anything. Null if something is selected, or if it makes no sense. */
+fun beforeCursor(around: CharSequence, start: Int, end: Int, length: Int): String? =
+    if (start == end && start in 0..around.length) around.substring(0, start).takeLast(length) else null
 
 /** The last [length] characters of a text that's longer, from the start of a word if there is one nearby. */
 fun newest(text: String, length: Int): String {
