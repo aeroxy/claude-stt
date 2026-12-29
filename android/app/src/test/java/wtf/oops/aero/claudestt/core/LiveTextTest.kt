@@ -9,13 +9,17 @@ class LiveTextTest {
     private class Box(var text: String = "", var at: Int = text.length) : Cursor {
         var deleted = 0
         var tells = true
+        /** The cursor moves right after it was asked for. */
+        var slips = false
 
         override fun before(length: Int) = if (tells) text.substring(maxOf(0, at - length), at) else null
 
-        override fun replace(delete: Int, insert: String) {
+        override fun replace(delete: Int, insert: String): Boolean {
+            if (slips) return false
             text = text.removeRange(at - delete, at).let { it.substring(0, at - delete) + insert + it.substring(at - delete) }
             at += insert.length - delete
             deleted += delete
+            return true
         }
     }
 
@@ -70,6 +74,18 @@ class LiveTextTest {
             assertFalse(what, live.write("hello world"))
             assertTrue(what, live.started)
         }
+    }
+
+    @Test
+    fun `changes nothing if the cursor moves at the last moment, and leaves the box alone from then on`() {
+        val box = Box()
+        val live = LiveText(box)
+        live.write("hello wor")
+        box.slips = true
+        assertFalse(live.write("hello there"))
+        box.slips = false
+        assertFalse(live.write("hello there"))
+        assertEquals("hello wor", box.text)
     }
 
     @Test
