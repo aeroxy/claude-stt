@@ -67,7 +67,7 @@ Switch the app to **Microphone** and tap the button: the Mac plays what the phon
 
 ## Dictate into the phone itself
 
-From Android 13 on, the app can also put the bot over your other apps. It shows up while you're in a text box: tap it, talk, tap it again, and the text goes where the cursor is. The bubble doesn't go through the Mac app: it talks to [claude-proxy](https://github.com/aeroxy/claude-proxy)'s voice socket directly, wherever the phone can reach that.
+From Android 13 on, the app can also put the bot over your other apps. It shows up while you're in a text box: tap it and talk, and your words appear where the cursor is while you speak. Tap it again when you're done, and the last corrections are made. The bubble doesn't go through the Mac app: it talks to [claude-proxy](https://github.com/aeroxy/claude-proxy)'s voice socket directly, wherever the phone can reach that.
 
 In the app, choose **Set up the bubble** on the screen for connecting to the Mac. It wants:
 
@@ -78,14 +78,15 @@ In the app, choose **Set up the bubble** on the screen for connecting to the Mac
 claude-proxy only listens on its own machine and lets in anyone who gets there, so what the phone reaches is usually something in front of it:
 
 - **On the internet**, a gateway with HTTPS that asks for a key, passes WebSockets through and opens nothing but the voice socket: `https://stt.example.com/voice`, say.
-- **Over USB**, claude-proxy by itself. Run `adb reverse tcp:7777 tcp:7777` on its machine and use `http://127.0.0.1:7777/claude_code/speech_to_text/voice_stream`, without a key.
+- **Over USB**, claude-proxy by itself. Run `adb reverse tcp:7777 tcp:7777` on its machine and use `http://127.0.0.1:7777/claude_code/speech_to_text/voice_stream`, without a key. Every app on the phone can use all of claude-proxy meanwhile, until `adb reverse --remove tcp:7777`.
 - **On a network you trust**, plain `http://` works too. Others there can hear what you say and read the key.
 
 Good to know:
 
-- It needs the accessibility permission because nothing less may float over other apps, type into them and use the microphone meanwhile. Android's warning is the same for every app with that permission. This one only hears when a text box becomes active, in which app and of what kind. It can't see the screen, and doesn't read what's in the text box.
+- It needs the accessibility permission because nothing less may float over other apps, type into them and use the microphone meanwhile. Android's warning is the same for every app with that permission. This one only hears when a text box becomes active, in which app and of what kind. It can't see the screen, and in the text box it only checks that the words it wrote are still before the cursor, so that it never corrects anything else.
 - Drag the bot to move it. Hold it to throw a dictation away.
-- It stays away from passwords. If you've gone to another text box by the time the text is there, it goes to the clipboard.
+- It stays away from passwords.
+- If you move the cursor, send the message or go to another text box while you talk, it stops writing there. The words go on beside the bot, and the whole text to the clipboard. In a browser's address bar and the like, the text comes in one piece at the end.
 - Some phones stop apps in the background, and the bot with them. Allow autostart for claude-stt and take it off battery saving.
 
 ## Files

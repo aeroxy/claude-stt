@@ -9,8 +9,8 @@ import java.util.concurrent.TimeUnit
 class VoiceServer private constructor(val url: HttpUrl, val key: String?) {
     val address: String get() = url.toString()
 
-    /** Starts a dictation. [onEnd] is as for [Transcriber]. */
-    fun transcribe(onEnd: (text: String, problem: Transcriber.Problem?) -> Unit) = Transcriber(client, url, key, onEnd)
+    /** Starts a dictation, with the callbacks of [Transcriber]. */
+    fun transcribe(onText: (String) -> Unit = {}, onEnd: (text: String, problem: Transcriber.Problem?) -> Unit) = Transcriber(client, url, key, onText, onEnd)
 
     companion object {
         /** A scheme if there is one, a host that isn't empty or left with a bare colon, and the rest. OkHttp alone would read `/voice` or `http:/host` as a host named "voice" or "http". */

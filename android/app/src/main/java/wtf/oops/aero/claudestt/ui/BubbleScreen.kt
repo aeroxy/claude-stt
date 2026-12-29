@@ -53,7 +53,7 @@ internal fun BubbleScreen(onBack: () -> Unit) {
     val badAddress = address.isNotBlank() && url == null
     val badKey = key.isNotBlank() && VoiceServer.normalizeKey(key) == null
     val scan = rememberQrScanner { text ->
-        val scanned = text?.let(VoiceServer::normalizeKey)
+        val scanned = text?.takeUnless { "://" in it }?.let(VoiceServer::normalizeKey)  // not the code for connecting to the Mac
         scanProblem = if (text == null) R.string.bubble_scan_no_camera else if (scanned == null) R.string.bubble_scan_not_a_key else null
         if (scanned != null) key = scanned
     }

@@ -43,24 +43,41 @@ internal class Balloon(context: Context, private val windowManager: WindowManage
 
     private fun dp(value: Int) = (value * density).toInt()
 
-    /** On whichever side of the bubble has more room. */
+    /** A message, for a few seconds. */
     fun show(text: String, bubble: Rect, area: Rect) {
         hide()
+        view.accessibilityPaneTitle = text  // has a screen reader read it out, as it would a toast
+        put(text, bubble, area)
+        main.postDelayed(::hide, 4_000)
+    }
+
+    /** The words as they come, the newest of them, until it's hidden. */
+    fun preview(text: String, bubble: Rect, area: Rect) {
+        main.removeCallbacksAndMessages(null)
+        view.accessibilityPaneTitle = null
+        put(if (text.length > PREVIEW) "…" + text.takeLast(PREVIEW).substringAfter(' ') else text, bubble, area)
+    }
+
+    /** On whichever side of the bubble has more room. */
+    private fun put(text: String, bubble: Rect, area: Rect) {
         val onLeft = bubble.centerX() > area.centerX()
         view.text = text
-        view.accessibilityPaneTitle = text  // has a screen reader read it out, as it would a toast
         view.maxWidth = minOf(dp(240), if (onLeft) bubble.left - area.left else area.right - bubble.right)
         view.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
         params.x = if (onLeft) bubble.left - view.measuredWidth else bubble.right
         params.y = (bubble.centerY() - view.measuredHeight / 2).coerceAtMost(area.bottom - view.measuredHeight).coerceAtLeast(area.top)
-        windowManager.addView(view, params)
+        if (shown) windowManager.updateViewLayout(view, params) else windowManager.addView(view, params)
         shown = true
-        main.postDelayed(::hide, 4_000)
     }
 
     fun hide() {
         main.removeCallbacksAndMessages(null)
         if (shown) windowManager.removeView(view)
         shown = false
+    }
+
+    private companion object {
+        /** About six lines, like the balloon on the Mac. */
+        const val PREVIEW = 160
     }
 }

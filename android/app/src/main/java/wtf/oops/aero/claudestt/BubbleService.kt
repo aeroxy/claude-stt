@@ -21,8 +21,11 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.inputmethod.EditorInfo
 import androidx.annotation.RequiresApi
+import wtf.oops.aero.claudestt.core.Cursor
+import wtf.oops.aero.claudestt.core.LiveText
 import wtf.oops.aero.claudestt.core.Transcriber
 import wtf.oops.aero.claudestt.core.Transcriber.Problem
+import wtf.oops.aero.claudestt.core.takesLiveText
 import wtf.oops.aero.claudestt.core.takesProse
 import wtf.oops.aero.claudestt.ui.Balloon
 import wtf.oops.aero.claudestt.ui.BubbleView
@@ -30,7 +33,7 @@ import wtf.oops.aero.claudestt.ui.overlay
 import kotlin.math.roundToInt
 
 /**
- * The bot over other apps, while the cursor is in a text box. A tap starts a dictation, another puts what was said where the cursor is.
+ * The bot over other apps, while the cursor is in a text box. A tap starts a dictation, which appears where the cursor is while it's being said, and another ends it.
  *
  * It's an accessibility service because only those may float over other apps, type into them and use the microphone meanwhile, all with a single switch. It types through the same connection a keyboard gets, next to the real keyboard. Everything here runs on the main thread, except where it says otherwise.
  */
@@ -49,6 +52,8 @@ class BubbleService : AccessibilityService() {
     private var shown = false
     /** The cursor is in a text box that the bubble is for. */
     private var typing = false
+    /** And one that can be written into while the words are still coming. */
+    private var takesLive = false
     /** Counts how often the cursor has come to a text box, perhaps the same one again. */
     private var box = 0
     /** The one it was in when the dictation was started, or finished. */
@@ -56,6 +61,7 @@ class BubbleService : AccessibilityService() {
 
     private var recorder: Recorder? = null
     private var transcriber: Transcriber? = null
+    private var live = LiveText(Here())
     /** Counts dictations, so that nothing late from one that's over reaches the next. */
     private var dictation = 0
 
@@ -100,6 +106,7 @@ class BubbleService : AccessibilityService() {
     /** Apps often leave a text box only to enter it again right away, which shouldn't make the bubble blink. */
     private fun at(attribute: EditorInfo?) {
         typing = attribute != null && attribute.packageName != packageName && takesProse(attribute.inputType)
+        takesLive = typing && takesLiveText(attribute!!.inputType)
         main.removeCallbacks(update)
         main.postDelayed(update, if (typing) 0 else 300)
     }
@@ -126,8 +133,9 @@ class BubbleService : AccessibilityService() {
         val mic = Recorder.open(Mode.TRANSCRIBE) ?: return say(getString(R.string.mic_unavailable))
         val current = ++dictation
         fun ifCurrent(action: () -> Unit) = main.post { if (current == dictation) action() }
-        val stt = server.transcribe { text, problem -> ifCurrent { ended(text, problem) } }
+        val stt = server.transcribe(onText = { ifCurrent { preview(it) } }) { text, problem -> ifCurrent { ended(text, problem) } }
         balloon?.hide()
+        live = LiveText(Here())
         target = box
         recorder = mic
         transcriber = stt
@@ -149,6 +157,35 @@ class BubbleService : AccessibilityService() {
         )
     }
 
+    /** Another app's text box, as an accessibility service gets to use it. */
+    private inner class Here : Cursor {
+        private val box get() = inputMethod?.currentInputConnection
+
+        override fun before(length: Int): String? {
+            val around = box?.getSurroundingText(length, 0, 0) ?: return null
+            if (around.selectionStart != around.selectionEnd) return null
+            return around.text.substring(0, around.selectionStart).takeLast(length)
+        }
+
+        override fun replace(delete: Int, insert: String) {
+            val box = box ?: return
+            if (delete > 0) {
+                // Deleting skips the word that a keyboard is marking, and committing ends the marking.
+                box.commitText("", 1, null)
+                box.deleteSurroundingText(delete, 0)
+            }
+            if (insert.isNotEmpty()) box.commitText(insert, 1, null)
+        }
+    }
+
+    /** Shows the words while they're being said: in the text box, or beside the bubble where that can't be done. */
+    private fun preview(text: String) {
+        if (live.started || (takesLive && box == target)) {
+            if (live.write(text)) return
+        }
+        if (text.isNotEmpty()) balloon().preview(text, bounds(), area())
+    }
+
     private fun ended(text: String, problem: Problem?) {
         if (bubble.touched) {  // perhaps to throw it away, which letting go will tell
             val current = dictation
@@ -158,7 +195,7 @@ class BubbleService : AccessibilityService() {
         reset()
         val copied = text.isNotEmpty() && !put(text)
         val messages = listOfNotNull(
-            if (copied) getString(R.string.copied) else null,
+            if (copied) getString(if (live.started) R.string.copied_whole else R.string.copied) else null,
             when {
                 problem == Problem.Broken && text.isNotEmpty() -> getString(R.string.server_cut_off)
                 problem != null -> describe(problem)
@@ -166,13 +203,15 @@ class BubbleService : AccessibilityService() {
                 else -> null
             },
         )
-        if (messages.isNotEmpty()) say(messages.joinToString(" "))
+        if (messages.isNotEmpty()) say(messages.joinToString(" ")) else balloon?.hide()
     }
 
     /** Where the cursor is, or on the clipboard if that's no longer the same text box. */
     private fun put(text: String): Boolean {
+        if (live.started && live.write(text)) return true
         val here = inputMethod?.currentInputConnection
-        if (typing && box == target && here != null) {
+        // Not if some of it is in a text box already, or that would be there twice.
+        if (!live.started && typing && box == target && here != null) {
             here.commitText(text, 1, null)
             return true
         }
@@ -184,7 +223,7 @@ class BubbleService : AccessibilityService() {
         if (transcriber == null) return
         transcriber?.cancel()
         reset()
-        say(getString(R.string.cancelled))
+        say(getString(if (live.write("")) R.string.cancelled else R.string.cancelled_too_late))
     }
 
     private fun reset() {
@@ -233,10 +272,11 @@ class BubbleService : AccessibilityService() {
         windowManager.updateViewLayout(bubble, place)
     }
 
-    private fun say(text: String) {
-        val balloon = balloon ?: Balloon(this, windowManager).also { balloon = it }
-        balloon.show(text, Rect(place.x, place.y, place.x + side, place.y + side), area())
-    }
+    private fun balloon() = balloon ?: Balloon(this, windowManager).also { balloon = it }
+
+    private fun bounds() = Rect(place.x, place.y, place.x + side, place.y + side)
+
+    private fun say(text: String) = balloon().show(text, bounds(), area())
 
     override fun onUnbind(intent: Intent?): Boolean {
         if (connected) unregisterReceiver(screenOff)

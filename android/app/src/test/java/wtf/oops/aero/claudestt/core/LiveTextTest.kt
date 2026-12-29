@@ -1,0 +1,103 @@
+package wtf.oops.aero.claudestt.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LiveTextTest {
+    private class Box(var text: String = "", var at: Int = text.length) : Cursor {
+        var deleted = 0
+        var tells = true
+
+        override fun before(length: Int) = if (tells) text.substring(maxOf(0, at - length), at) else null
+
+        override fun replace(delete: Int, insert: String) {
+            text = text.removeRange(at - delete, at).let { it.substring(0, at - delete) + insert + it.substring(at - delete) }
+            at += insert.length - delete
+            deleted += delete
+        }
+    }
+
+    @Test
+    fun `adds the words as they come, where the cursor is`() {
+        val box = Box("Dear Bob, . Bye", at = 10)
+        val live = LiveText(box)
+        for (text in listOf("can", "can you", "can you take a look")) assertTrue(live.write(text))
+        assertEquals("Dear Bob, can you take a look. Bye", box.text)
+        assertEquals("nothing had to be rewritten", 0, box.deleted)
+    }
+
+    @Test
+    fun `rewrites only from where the transcript was revised`() {
+        val box = Box("> ")
+        val live = LiveText(box)
+        live.write("the kotlin version. But two people")
+        assertTrue(live.write("the kotlin version, but 2 people."))
+        assertEquals("> the kotlin version, but 2 people.", box.text)
+        assertEquals(". But two people".length, box.deleted)
+    }
+
+    @Test
+    fun `doesn't cut an emoji in half`() {
+        val box = Box()
+        val live = LiveText(box)
+        live.write("ok \uD83D\uDE00")
+        live.write("ok \uD83D\uDE01")
+        assertEquals("ok \uD83D\uDE01", box.text)
+        assertEquals("both halves", 2, box.deleted)
+    }
+
+    @Test
+    fun `leaves the box alone for good once its words aren't before the cursor`() {
+        val changes = mapOf<String, (Box) -> Unit>(
+            "sent" to { it.text = ""; it.at = 0 },
+            "cursor moved" to { it.at = 2 },
+            "typed" to { it.replace(0, "x") },
+            "another box" to { it.text = "something else entirely"; it.at = it.text.length },
+        )
+        for ((what, change) in changes) {
+            val box = Box()
+            val live = LiveText(box)
+            live.write("hello wor")
+            change(box)
+            val left = box.text
+            assertFalse(what, live.write("hello world"))
+            assertEquals(what, left, box.text)
+            // Even if it looks right again, someone else has been at it.
+            box.text = "hello wor"
+            box.at = box.text.length
+            assertFalse(what, live.write("hello world"))
+            assertTrue(what, live.started)
+        }
+    }
+
+    @Test
+    fun `is content if the last transcript was already written`() {
+        val box = Box()
+        val live = LiveText(box)
+        live.write("hello")
+        box.replace(5, "")  // sent before the dictation ended
+        assertTrue(live.write("hello"))
+        assertEquals("", box.text)
+    }
+
+    @Test
+    fun `writes nothing where the app doesn't say what's there`() {
+        val box = Box().apply { tells = false }
+        val live = LiveText(box)
+        assertFalse(live.write("hello"))
+        assertEquals("", box.text)
+        assertFalse(live.started)
+        assertTrue("there is nothing to take back", live.write(""))
+    }
+
+    @Test
+    fun `takes everything back`() {
+        val box = Box("before ")
+        val live = LiveText(box)
+        live.write("some words")
+        assertTrue(live.write(""))
+        assertEquals("before ", box.text)
+    }
+}

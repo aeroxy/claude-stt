@@ -13,9 +13,9 @@ import org.json.JSONObject
 /**
  * One dictation over claude-proxy's voice socket, like Transcriber.swift on the Mac. What's said before the socket opens is held and sent once it does.
  *
- * [onEnd] is called once, on any thread, unless it's cancelled first: with everything that was heard, even if something went wrong.
+ * [onText] gets the whole transcript so far, again and again. [onEnd] is called once, unless it's cancelled first: with everything that was heard, even if something went wrong. Both come on any thread.
  */
-class Transcriber(client: OkHttpClient, url: HttpUrl, key: String?, private val onEnd: (text: String, problem: Problem?) -> Unit) {
+class Transcriber(client: OkHttpClient, url: HttpUrl, key: String?, private val onText: (String) -> Unit = {}, private val onEnd: (text: String, problem: Problem?) -> Unit) {
     sealed interface Problem {
         data object Unreachable : Problem
 
@@ -82,7 +82,14 @@ class Transcriber(client: OkHttpClient, url: HttpUrl, key: String?, private val 
         }
         when (json.optString("type")) {
             // Each one is the whole transcript so far. Not optString, which on Android reads null as the word "null".
-            "TranscriptText" -> synchronized(this) { text = (json.opt("data") as? String).orEmpty().trim() }
+            "TranscriptText" -> {
+                val new = (json.opt("data") as? String).orEmpty().trim()
+                synchronized(this) {
+                    if (ended) return
+                    text = new
+                }
+                onText(new)
+            }
             "TranscriptStreamEnd" -> {
                 end(null)
                 webSocket.close(1000, null)
