@@ -26,7 +26,9 @@ class Transcriber(client: OkHttpClient, url: HttpUrl, key: String, private val o
         data object Broken : Problem
     }
 
-    private var text = ""
+    /** What was heard so far. */
+    @Volatile var text = ""
+        private set
     private var open = false
     private var finishing = false
     private var ended = false

@@ -53,6 +53,14 @@ class TranscriberTest {
 
     private fun end() = ends.poll(5, TimeUnit.SECONDS)
 
+    private fun waitFor(condition: () -> Boolean) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (!condition()) {
+            check(System.nanoTime() < deadline) { "it never happened" }
+            Thread.sleep(5)
+        }
+    }
+
     private fun answerWithVoice() = server.enqueue(MockResponse.Builder().webSocketUpgrade(voice).build())
 
     @Test
@@ -124,11 +132,24 @@ class TranscriberTest {
             atTheEnd = ending
             val transcriber = transcriber()
             transcriber.audio(ByteArray(3200))
-            Thread.sleep(300)  // for the first text to be back, without which this would pass too easily
+            waitFor { transcriber.text == "hello" }
             transcriber.finish()
             if (index == 2) transcriber.giveUp()
-            assertEquals("ending $index", Problem.Broken, end()?.second)
+            assertEquals("ending $index", "hello" to Problem.Broken, end())
         }
+    }
+
+    @Test
+    fun `a clean close while still talking is a problem too`() {
+        server.enqueue(
+            MockResponse.Builder().webSocketUpgrade(object : WebSocketListener() {
+                override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+                    webSocket.close(1000, null)
+                }
+            }).build(),
+        )
+        transcriber().audio(ByteArray(3200))
+        assertEquals("" to Problem.Broken, end())
     }
 
     @Test

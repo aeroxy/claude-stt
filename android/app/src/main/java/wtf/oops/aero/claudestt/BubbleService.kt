@@ -41,7 +41,7 @@ class BubbleService : AccessibilityService() {
 
     private val windowManager by lazy { getSystemService(WindowManager::class.java) }
     private val bubble by lazy { BubbleView(this, onTap = ::tap, onHold = ::cancel, onDrag = ::drag, onDrop = ::drop) }
-    private val balloon by lazy { Balloon(this, windowManager) }
+    private var balloon: Balloon? = null
     private val side by lazy { (BubbleView.SIDE_DP * resources.displayMetrics.density).roundToInt() }
     private val place by lazy { overlay(side, side) }
 
@@ -86,7 +86,8 @@ class BubbleService : AccessibilityService() {
     override fun onCreateInputMethod(): InputMethod = object : InputMethod(this) {
         override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
             super.onStartInput(attribute, restarting)
-            if (!restarting) box++
+            // Some apps only say "restarting" when the cursor goes to another text box. Better the clipboard than the wrong chat, so while the text is on its way that counts too.
+            if (!restarting || (transcriber != null && bubble.state == BubbleView.State.FINISHING)) box++
             at(attribute)
         }
 
@@ -97,8 +98,8 @@ class BubbleService : AccessibilityService() {
     }
 
     /** Apps often leave a text box only to enter it again right away, which shouldn't make the bubble blink. */
-    private fun at(box: EditorInfo?) {
-        typing = box != null && box.packageName != packageName && takesProse(box.inputType)
+    private fun at(attribute: EditorInfo?) {
+        typing = attribute != null && attribute.packageName != packageName && takesProse(attribute.inputType)
         main.removeCallbacks(update)
         main.postDelayed(update, if (typing) 0 else 300)
     }
@@ -122,7 +123,7 @@ class BubbleService : AccessibilityService() {
         val current = ++dictation
         fun ifCurrent(action: () -> Unit) = main.post { if (current == dictation) action() }
         val stt = server.transcribe { text, problem -> ifCurrent { ended(text, problem) } }
-        balloon.hide()
+        balloon?.hide()
         target = box
         recorder = mic
         transcriber = stt
@@ -145,6 +146,11 @@ class BubbleService : AccessibilityService() {
     }
 
     private fun ended(text: String, problem: Problem?) {
+        if (bubble.held) {  // perhaps to throw it away, which letting go will tell
+            val current = dictation
+            main.postDelayed({ if (current == dictation) ended(text, problem) }, 100)
+            return
+        }
         reset()
         val copied = text.isNotEmpty() && !put(text)
         val messages = listOfNotNull(
@@ -207,7 +213,7 @@ class BubbleService : AccessibilityService() {
         place.x = (place.x + dx).coerceAtMost(area.right - side).coerceAtLeast(area.left)
         place.y = (place.y + dy).coerceAtMost(area.bottom - side).coerceAtLeast(area.top)
         if (shown) windowManager.updateViewLayout(bubble, place)
-        balloon.hide()
+        balloon?.hide()
     }
 
     private fun drop() {
@@ -217,13 +223,16 @@ class BubbleService : AccessibilityService() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        balloon?.hide()
         if (!shown) return
         settle()
         windowManager.updateViewLayout(bubble, place)
-        balloon.hide()
     }
 
-    private fun say(text: String) = balloon.show(text, Rect(place.x, place.y, place.x + side, place.y + side), area())
+    private fun say(text: String) {
+        val balloon = balloon ?: Balloon(this, windowManager).also { balloon = it }
+        balloon.show(text, Rect(place.x, place.y, place.x + side, place.y + side), area())
+    }
 
     override fun onUnbind(intent: Intent?): Boolean {
         if (connected) unregisterReceiver(screenOff)
@@ -232,7 +241,7 @@ class BubbleService : AccessibilityService() {
             transcriber?.cancel()
             reset()
         }
-        balloon.hide()
+        balloon?.hide()
         update.run()
         return super.onUnbind(intent)
     }

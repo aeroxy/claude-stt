@@ -67,6 +67,7 @@ internal fun BubbleScreen(onBack: () -> Unit) {
     }
     fun checkAndSave(new: VoiceServer) {
         checkProblem = null
+        scanProblem = null
         lateinit var mine: Transcriber
         mine = new.transcribe { _, problem ->
             main.post {
@@ -83,6 +84,7 @@ internal fun BubbleScreen(onBack: () -> Unit) {
         onDispose {
             check?.cancel()
             check = null
+            main.removeCallbacksAndMessages(null)
         }
     }
 

@@ -54,12 +54,14 @@ class BubbleView(context: Context, private val onTap: () -> Unit, private val on
     private var lastX = 0f
     private var lastY = 0f
     private var dragging = false
-    private var held = false
+    /** Pressed for long enough to throw the dictation away, and not let go yet. */
+    var held = false
+        private set
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     /** Only once it's let go, so that a drag can still start late. The buzz says that it's long enough. */
     private val hold = Runnable {
         held = true
-        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        if (state != State.IDLE) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
     }
 
     init {
@@ -128,6 +130,7 @@ class BubbleView(context: Context, private val onTap: () -> Unit, private val on
                 removeCallbacks(hold)
                 if (dragging) onDrop() else if (held) onHold() else performClick()
                 dragging = false
+                held = false
             }
             MotionEvent.ACTION_CANCEL -> letGo()
         }
@@ -138,6 +141,7 @@ class BubbleView(context: Context, private val onTap: () -> Unit, private val on
         removeCallbacks(hold)
         if (dragging) onDrop()
         dragging = false
+        held = false
     }
 
     /** The bubble can vanish from under a finger, and Android doesn't say so in onTouchEvent. */

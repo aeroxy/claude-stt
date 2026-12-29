@@ -47,6 +47,7 @@ internal class Balloon(context: Context, private val windowManager: WindowManage
     fun show(text: String, bubble: Rect, area: Rect) {
         val onLeft = bubble.centerX() > area.centerX()
         view.text = text
+        view.accessibilityPaneTitle = text  // has a screen reader read it out, as it would a toast
         view.maxWidth = minOf(dp(240), if (onLeft) bubble.left - area.left else area.right - bubble.right)
         view.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
         params.x = if (onLeft) bubble.left - view.measuredWidth else bubble.right
