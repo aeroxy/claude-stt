@@ -49,7 +49,7 @@ class BubbleService : AccessibilityService() {
     private var shown = false
     /** The cursor is in a text box that the bubble is for. */
     private var typing = false
-    /** Counts the text boxes the cursor has been in. */
+    /** Counts how often the cursor has come to a text box, perhaps the same one again. */
     private var box = 0
     /** The one it was in when the dictation was started, or finished. */
     private var target = 0
@@ -86,8 +86,8 @@ class BubbleService : AccessibilityService() {
     override fun onCreateInputMethod(): InputMethod = object : InputMethod(this) {
         override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
             super.onStartInput(attribute, restarting)
-            // Some apps only say "restarting" when the cursor goes to another text box. Better the clipboard than the wrong chat, so while the text is on its way that counts too.
-            if (!restarting || (transcriber != null && bubble.state == BubbleView.State.FINISHING)) box++
+            // Also when restarting, because some apps say that when the cursor goes to another text box. Better the clipboard than the wrong chat.
+            box++
             at(attribute)
         }
 
@@ -146,7 +146,7 @@ class BubbleService : AccessibilityService() {
     }
 
     private fun ended(text: String, problem: Problem?) {
-        if (bubble.held) {  // perhaps to throw it away, which letting go will tell
+        if (bubble.touched) {  // perhaps to throw it away, which letting go will tell
             val current = dictation
             main.postDelayed({ if (current == dictation) ended(text, problem) }, 100)
             return

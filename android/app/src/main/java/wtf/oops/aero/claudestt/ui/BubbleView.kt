@@ -54,8 +54,9 @@ class BubbleView(context: Context, private val onTap: () -> Unit, private val on
     private var lastX = 0f
     private var lastY = 0f
     private var dragging = false
-    /** Pressed for long enough to throw the dictation away, and not let go yet. */
-    var held = false
+    private var held = false
+    /** A finger is on it, and may yet turn out to tap or to hold. */
+    var touched = false
         private set
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     /** Only once it's let go, so that a drag can still start late. The buzz says that it's long enough. */
@@ -109,6 +110,7 @@ class BubbleView(context: Context, private val onTap: () -> Unit, private val on
                 downY = event.rawY
                 lastX = downX
                 lastY = downY
+                touched = true
                 dragging = false
                 held = false
                 if (state != State.IDLE) postDelayed(hold, HOLD_MS)
@@ -116,6 +118,7 @@ class BubbleView(context: Context, private val onTap: () -> Unit, private val on
             MotionEvent.ACTION_MOVE -> {
                 if (!dragging && hypot(event.rawX - downX, event.rawY - downY) > slop) {
                     dragging = true
+                    touched = false
                     removeCallbacks(hold)
                 }
                 if (dragging) {
@@ -130,7 +133,7 @@ class BubbleView(context: Context, private val onTap: () -> Unit, private val on
                 removeCallbacks(hold)
                 if (dragging) onDrop() else if (held) onHold() else performClick()
                 dragging = false
-                held = false
+                touched = false
             }
             MotionEvent.ACTION_CANCEL -> letGo()
         }
@@ -141,7 +144,7 @@ class BubbleView(context: Context, private val onTap: () -> Unit, private val on
         removeCallbacks(hold)
         if (dragging) onDrop()
         dragging = false
-        held = false
+        touched = false
     }
 
     /** The bubble can vanish from under a finger, and Android doesn't say so in onTouchEvent. */

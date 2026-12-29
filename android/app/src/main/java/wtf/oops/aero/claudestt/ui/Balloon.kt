@@ -45,6 +45,7 @@ internal class Balloon(context: Context, private val windowManager: WindowManage
 
     /** On whichever side of the bubble has more room. */
     fun show(text: String, bubble: Rect, area: Rect) {
+        hide()
         val onLeft = bubble.centerX() > area.centerX()
         view.text = text
         view.accessibilityPaneTitle = text  // has a screen reader read it out, as it would a toast
@@ -52,9 +53,8 @@ internal class Balloon(context: Context, private val windowManager: WindowManage
         view.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
         params.x = if (onLeft) bubble.left - view.measuredWidth else bubble.right
         params.y = (bubble.centerY() - view.measuredHeight / 2).coerceAtMost(area.bottom - view.measuredHeight).coerceAtLeast(area.top)
-        if (shown) windowManager.updateViewLayout(view, params) else windowManager.addView(view, params)
+        windowManager.addView(view, params)
         shown = true
-        main.removeCallbacksAndMessages(null)
         main.postDelayed(::hide, 4_000)
     }
 
