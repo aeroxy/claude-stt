@@ -10,22 +10,24 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
-import android.graphics.PixelFormat
-import android.graphics.Point
+import android.content.res.Configuration
+import android.graphics.PointF
+import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.text.InputType
-import android.view.Gravity
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.inputmethod.EditorInfo
-import android.widget.Toast
 import androidx.annotation.RequiresApi
-import okhttp3.OkHttpClient
 import wtf.oops.aero.claudestt.core.Transcriber
 import wtf.oops.aero.claudestt.core.Transcriber.Problem
+import wtf.oops.aero.claudestt.core.takesProse
+import wtf.oops.aero.claudestt.ui.Balloon
 import wtf.oops.aero.claudestt.ui.BubbleView
+import wtf.oops.aero.claudestt.ui.overlay
+import kotlin.math.roundToInt
 
 /**
  * The bot over other apps, while the cursor is in a text box. A tap starts a dictation, another puts what was said where the cursor is.
@@ -36,23 +38,21 @@ import wtf.oops.aero.claudestt.ui.BubbleView
 class BubbleService : AccessibilityService() {
     private val main = Handler(Looper.getMainLooper())
     private val settings by lazy { BubbleSettings(this) }
-    // A gateway sends strangers to another website. Following would hide that the key is wrong.
-    private val client by lazy { OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).build() }
 
     private val windowManager by lazy { getSystemService(WindowManager::class.java) }
     private val bubble by lazy { BubbleView(this, onTap = ::tap, onHold = ::cancel, onDrag = ::drag, onDrop = ::drop) }
-    private val place by lazy {
-        val side = (BubbleView.SIDE_DP * resources.displayMetrics.density).toInt()
-        val screen = windowManager.currentWindowMetrics.bounds
-        val at = settings.place ?: Point(screen.width() - side, screen.height() * 2 / 5)
-        WindowManager.LayoutParams(side, side, at.x, at.y, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT)
-            .apply { gravity = Gravity.TOP or Gravity.LEFT }
-    }
+    private val balloon by lazy { Balloon(this, windowManager) }
+    private val side by lazy { (BubbleView.SIDE_DP * resources.displayMetrics.density).roundToInt() }
+    private val place by lazy { overlay(side, side) }
 
     private var connected = false
     private var shown = false
     /** The cursor is in a text box that the bubble is for. */
     private var typing = false
+    /** Counts the text boxes the cursor has been in. */
+    private var box = 0
+    /** The one it was in when the dictation was started, or finished. */
+    private var target = 0
 
     private var recorder: Recorder? = null
     private var transcriber: Transcriber? = null
@@ -63,24 +63,30 @@ class BubbleService : AccessibilityService() {
         val wanted = connected && settings.server != null && (typing || transcriber != null)
         if (wanted == shown) return@Runnable
         shown = wanted
-        if (wanted) windowManager.addView(bubble, place) else windowManager.removeView(bubble)
+        if (wanted) {
+            settle()
+            windowManager.addView(bubble, place)
+        } else {
+            windowManager.removeView(bubble)
+        }
     }
 
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (bubble.state == BubbleView.State.LISTENING) tap()
+            if (transcriber != null && bubble.state == BubbleView.State.LISTENING) tap()
         }
     }
 
     override fun onServiceConnected() {
         connected = true
-        registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
+        registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF), RECEIVER_NOT_EXPORTED)
         main.post(update)
     }
 
     override fun onCreateInputMethod(): InputMethod = object : InputMethod(this) {
         override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
             super.onStartInput(attribute, restarting)
+            if (!restarting) box++
             at(attribute)
         }
 
@@ -97,18 +103,11 @@ class BubbleService : AccessibilityService() {
         main.postDelayed(update, if (typing) 0 else 300)
     }
 
-    private fun takesProse(type: Int): Boolean {
-        if (type and InputType.TYPE_MASK_CLASS != InputType.TYPE_CLASS_TEXT) return false
-        return when (type and InputType.TYPE_MASK_VARIATION) {
-            InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD -> false
-            else -> true
-        }
-    }
-
     private fun tap() {
         when (bubble.state) {
             BubbleView.State.IDLE -> start()
             BubbleView.State.LISTENING -> {
+                target = box
                 bubble.state = BubbleView.State.FINISHING
                 recorder?.stop()
             }
@@ -117,12 +116,14 @@ class BubbleService : AccessibilityService() {
     }
 
     private fun start() {
-        val server = settings.server ?: return
+        val server = settings.server ?: return update.run()
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return say(getString(R.string.mic_not_allowed))
         val mic = Recorder.open(Mode.TRANSCRIBE) ?: return say(getString(R.string.mic_unavailable))
         val current = ++dictation
         fun ifCurrent(action: () -> Unit) = main.post { if (current == dictation) action() }
-        val stt = Transcriber(client, server.socket, server.key) { text, problem -> ifCurrent { ended(text, problem) } }
+        val stt = server.transcribe { text, problem -> ifCurrent { ended(text, problem) } }
+        balloon.hide()
+        target = box
         recorder = mic
         transcriber = stt
         bubble.state = BubbleView.State.LISTENING
@@ -145,23 +146,28 @@ class BubbleService : AccessibilityService() {
 
     private fun ended(text: String, problem: Problem?) {
         reset()
-        if (text.isNotEmpty()) put(text)
-        when (problem) {
-            null -> if (text.isEmpty()) say(getString(R.string.heard_nothing))
-            Problem.Unreachable -> say(getString(R.string.server_unreachable))
-            is Problem.Refused -> say(getString(R.string.server_refused, problem.status))
-            Problem.Broken -> say(getString(R.string.server_broken))
-        }
+        val copied = text.isNotEmpty() && !put(text)
+        val messages = listOfNotNull(
+            if (copied) getString(R.string.copied) else null,
+            when {
+                problem == Problem.Broken && text.isNotEmpty() -> getString(R.string.server_cut_off)
+                problem != null -> describe(problem)
+                text.isEmpty() -> getString(R.string.heard_nothing)
+                else -> null
+            },
+        )
+        if (messages.isNotEmpty()) say(messages.joinToString(" "))
     }
 
-    private fun put(text: String) {
-        val box = inputMethod?.currentInputConnection
-        if (typing && box != null) {
-            box.commitText(text, 1, null)
-        } else {
-            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), text))
-            say(getString(R.string.copied))
+    /** Where the cursor is, or on the clipboard if that's no longer the same text box. */
+    private fun put(text: String): Boolean {
+        val here = inputMethod?.currentInputConnection
+        if (typing && box == target && here != null) {
+            here.commitText(text, 1, null)
+            return true
         }
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), text))
+        return false
     }
 
     private fun cancel() {
@@ -181,24 +187,52 @@ class BubbleService : AccessibilityService() {
         main.post(update)
     }
 
+    /** What the bubble may cover: the screen without its bars and cutouts. */
+    private fun area(): Rect {
+        val screen = windowManager.currentWindowMetrics
+        val bars = screen.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+        return Rect(screen.bounds).apply { inset(bars) }
+    }
+
+    /** Puts the bubble where it was dropped last, on this screen and this way up. */
+    private fun settle() {
+        val area = area()
+        val at = settings.place
+        place.x = area.left + ((area.width() - side) * at.x).roundToInt()
+        place.y = area.top + ((area.height() - side) * at.y).roundToInt()
+    }
+
     private fun drag(dx: Int, dy: Int) {
-        val screen = windowManager.currentWindowMetrics.bounds
-        place.x = (place.x + dx).coerceIn(0, screen.width() - place.width)
-        place.y = (place.y + dy).coerceIn(0, screen.height() - place.height)
+        val area = area()
+        place.x = (place.x + dx).coerceAtMost(area.right - side).coerceAtLeast(area.left)
+        place.y = (place.y + dy).coerceAtMost(area.bottom - side).coerceAtLeast(area.top)
         if (shown) windowManager.updateViewLayout(bubble, place)
+        balloon.hide()
     }
 
     private fun drop() {
-        settings.place = Point(place.x, place.y)
+        val area = area()
+        settings.place = PointF((place.x - area.left) / (area.width() - side).toFloat(), (place.y - area.top) / (area.height() - side).toFloat())
     }
 
-    private fun say(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (!shown) return
+        settle()
+        windowManager.updateViewLayout(bubble, place)
+        balloon.hide()
+    }
+
+    private fun say(text: String) = balloon.show(text, Rect(place.x, place.y, place.x + side, place.y + side), area())
 
     override fun onUnbind(intent: Intent?): Boolean {
         if (connected) unregisterReceiver(screenOff)
         connected = false
-        transcriber?.cancel()
-        reset()
+        if (transcriber != null) {
+            transcriber?.cancel()
+            reset()
+        }
+        balloon.hide()
         update.run()
         return super.onUnbind(intent)
     }
@@ -211,4 +245,10 @@ class BubbleService : AccessibilityService() {
         /** For the last words to come back. */
         const val PATIENCE_MS = 8_000L
     }
+}
+
+internal fun Context.describe(problem: Problem): String = when (problem) {
+    Problem.Unreachable -> getString(R.string.server_unreachable)
+    is Problem.Refused -> getString(if (problem.status >= 500) R.string.server_trouble else R.string.server_refused, problem.status)
+    Problem.Broken -> getString(R.string.server_broken)
 }

@@ -74,9 +74,9 @@ From Android 13 on, the app can also put the bot over your other apps. It shows 
 
 In the app, choose **Set up the bubble** on the screen for connecting to the Mac. It wants the gateway's address and key, the microphone, and to be turned on in Android's accessibility settings. Android calls that a restricted setting for an app that isn't from a store: open **App info**, tap ⋮, then **Allow restricted settings**.
 
-- It needs the accessibility permission because nothing less may float over other apps, type into them and use the microphone meanwhile. Android's warning is the same for every app with that permission. This one only hears when a text box becomes active, in which app and of what kind. It doesn't ask to see the screen.
+- It needs the accessibility permission because nothing less may float over other apps, type into them and use the microphone meanwhile. Android's warning is the same for every app with that permission. This one only hears when a text box becomes active, in which app and of what kind. It can't see the screen, and doesn't read what's in the text box.
 - Drag the bot to move it. Hold it to throw a dictation away.
-- It stays away from passwords. If you leave the text box before the text is there, the text goes to the clipboard.
+- It stays away from passwords. If you've gone to another text box by the time the text is there, it goes to the clipboard.
 - Some phones stop apps in the background, and the bot with them. Allow autostart for claude-stt and take it off battery saving.
 
 ## Files
