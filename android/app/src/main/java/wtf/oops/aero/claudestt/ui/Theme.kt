@@ -1,39 +1,50 @@
 package wtf.oops.aero.claudestt.ui
 
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+
+// The logo's colours: the bot, its eyes, its headphones and the tile behind it.
+internal val Orange = Color(0xFFD97757)
+private val Ink = Color(0xFF1F1E1D)
+internal val Paper = Color(0xFFF6F2EA)
+internal val Tile = Color(0xFF2A2724)
+
+private val Night = Color(0xFF171614)
 
 private val Light = lightColorScheme(
-    primary = Color(0xFF9A4526),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFFFDBCF),
-    onPrimaryContainer = Color(0xFF380D00),
+    primary = Ink,
+    onPrimary = Paper,
+    secondaryContainer = Orange,
+    onSecondaryContainer = Ink,
+    background = Paper,
+    onBackground = Ink,
+    surface = Paper,
+    onSurface = Ink,
+    onSurfaceVariant = Color(0xFF666056),
+    outline = Color(0xFF8A8276),
+    outlineVariant = Color(0xFFDCD5C8),
 )
 
 private val Dark = darkColorScheme(
-    primary = Color(0xFFFFB59C),
-    onPrimary = Color(0xFF5B1B02),
-    primaryContainer = Color(0xFF7A3013),
-    onPrimaryContainer = Color(0xFFFFDBCF),
+    primary = Orange,
+    onPrimary = Ink,
+    secondaryContainer = Orange,
+    onSecondaryContainer = Ink,
+    background = Night,
+    onBackground = Paper,
+    surface = Night,
+    onSurface = Paper,
+    onSurfaceVariant = Color(0xFFB0A99C),
+    outline = Color(0xFF8A8276),
+    outlineVariant = Color(0xFF3A3733),
 )
 
-/** Material 3, following the wallpaper's colours where the phone offers them (Android 12+). */
+/** Material 3 in the logo's colours, light or dark with the phone. */
 @Composable
 fun ClaudeSttTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
-    val context = LocalContext.current
-    val colors = when {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        dark -> Dark
-        else -> Light
-    }
-    MaterialTheme(colorScheme = colors, content = content)
+    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light, content = content)
 }

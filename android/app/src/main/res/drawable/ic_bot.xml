@@ -1,12 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The bot from Resources/AppIcon.svg on its 16 x 10 pixel grid, eyes cut out. -->
+<!-- The bot and its headphones from Resources/AppIcon.svg, 8 dp per pixel. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="96dp"
-    android:height="60dp"
-    android:viewportWidth="16"
-    android:viewportHeight="10">
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:fillType="evenOdd"
-        android:pathData="M2,0H14V4H16V6H14V8H13V10H12V8H11V10H10V8H6V10H5V8H4V10H3V8H2V6H0V4H2ZM4,2V4H5V2ZM11,2V4H12V2Z" />
+    android:width="144dp"
+    android:height="104dp"
+    android:viewportWidth="18"
+    android:viewportHeight="13">
+    <group
+        android:translateX="1"
+        android:translateY="3">
+        <path
+            android:fillColor="#FFF6F2EA"
+            android:pathData="M4,-3H12V-2H14V-1H15V1H14V0H13V-1H3V0H2V1H1V-1H2V-2H4ZM-1,1H1V6H-1ZM15,1H17V6H15Z" />
+        <path
+            android:fillColor="#FFC9C1B2"
+            android:pathData="M1,1H2V6H1ZM14,1H15V6H14Z" />
+        <path
+            android:fillColor="#FFD97757"
+            android:pathData="M2,0H14V8H13V10H12V8H11V10H10V8H6V10H5V8H4V10H3V8H2Z" />
+        <path
+            android:fillColor="#FF1F1E1D"
+            android:pathData="M4,2H5V4H4ZM11,2H12V4H11Z" />
+    </group>
 </vector>
