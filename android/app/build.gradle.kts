@@ -55,7 +55,11 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.core)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.okhttp)
     implementation(libs.zxing.android.embedded)
 
     testImplementation(libs.junit)
+    testImplementation(libs.mockwebserver)
+    // Android's own is only a stub in JVM tests.
+    testImplementation(libs.org.json)
 }

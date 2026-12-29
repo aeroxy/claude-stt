@@ -34,4 +34,36 @@
     <string name="pair_address">Address</string>
     <string name="pair_code">Code</string>
     <string name="pair_connect">Connect</string>
+
+    <!-- Setting up the bubble -->
+    <string name="bubble_offer">The bot can also write into the apps on this phone, through a server of yours instead of the Mac.</string>
+    <string name="bubble_set_up">Set up the bubble</string>
+    <string name="bubble_title">Dictate on this phone</string>
+    <string name="bubble_body">The bot floats over other apps while you\'re in a text box. Tap it, talk, tap it again, and the text goes where the cursor is. It needs three things.</string>
+    <string name="bubble_ready">All set. Tap a text box in any app and the bot shows up.</string>
+    <string name="bubble_done">Done</string>
+    <string name="bubble_server">Server</string>
+    <string name="bubble_key">Key</string>
+    <string name="bubble_scan_key">Scan the key</string>
+    <string name="bubble_scan_not_a_key">That QR code isn\'t a key.</string>
+    <string name="bubble_save">Save</string>
+    <string name="bubble_mic">Microphone</string>
+    <string name="bubble_allow">Allow</string>
+    <string name="bubble_access">Permission to type</string>
+    <string name="bubble_access_hint">Turn on claude-stt in Android\'s accessibility settings, usually under Downloaded apps. That lets the bot float over other apps and type into them. It can\'t read what\'s on your screen, and it doesn\'t look at what you\'ve typed.</string>
+    <string name="bubble_access_open">Accessibility settings</string>
+    <string name="bubble_restricted">If Android calls it a restricted setting, open App info, tap ⋮, then Allow restricted settings, and try again.</string>
+    <string name="bubble_app_info">App info</string>
+    <string name="bubble_use">Drag the bot to move it. Hold it to throw a dictation away. It stays away from passwords. If you leave the text box before the text is there, the text goes to the clipboard.</string>
+    <string name="bubble_killed">If the bot is gone after a while, the phone has stopped it. Allow autostart for claude-stt and take it off battery saving. On Xiaomi phones both are in App info.</string>
+
+    <!-- The bubble -->
+    <string name="bubble_service">claude-stt bubble</string>
+    <string name="bubble_service_description">Shows the bot while you\'re in a text box. Tap it to dictate, and it types what you said. It can\'t read what\'s on your screen.</string>
+    <string name="heard_nothing">Heard nothing.</string>
+    <string name="copied">Copied, because there was no text box to write in.</string>
+    <string name="cancelled">Thrown away.</string>
+    <string name="server_unreachable">Can\'t reach the server.</string>
+    <string name="server_refused">The server turned the bot down (%1$d). Check the address and the key.</string>
+    <string name="server_broken">Lost the connection to the server.</string>
 </resources>

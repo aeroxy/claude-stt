@@ -27,6 +27,21 @@
             </intent-filter>
         </activity>
 
+        <!-- The bot over other apps. Off until it's turned on in Android's accessibility settings, and only from Android 13, where a service can type without reading the screen. -->
+        <service
+            android:name=".BubbleService"
+            android:enabled="@bool/has_bubble"
+            android:exported="true"
+            android:label="@string/bubble_service"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/bubble_service" />
+        </service>
+
         <!-- The QR scanner, which would otherwise insist on landscape. -->
         <activity
             android:name="com.journeyapps.barcodescanner.CaptureActivity"
