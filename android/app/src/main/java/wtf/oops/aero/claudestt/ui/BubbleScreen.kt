@@ -65,6 +65,13 @@ internal fun BubbleScreen(onBack: () -> Unit) {
     fun save(new: VoiceServer?) {
         settings.server = new
         saved = new
+        // Or a forgotten key, which shows only as dots, would go to the next server.
+        if (new == null) {
+            address = ""
+            key = ""
+            scanProblem = null
+            checkProblem = null
+        }
     }
     fun checkAndSave(new: VoiceServer) {
         checkProblem = null
@@ -127,7 +134,14 @@ internal fun BubbleScreen(onBack: () -> Unit) {
                 placeholder = { Text("https://") },
                 isError = badAddress,
                 supportingText = {
-                    Text(stringResource(if (badAddress) R.string.bubble_bad_address else if (url?.isHttps == false) R.string.bubble_plain_address else R.string.bubble_address_hint))
+                    if (badAddress) {
+                        Text(stringResource(R.string.bubble_bad_address))
+                    } else {
+                        Column {
+                            if (url?.isHttps == false) Text(stringResource(R.string.bubble_plain_address))
+                            Text(stringResource(R.string.bubble_address_hint))
+                        }
+                    }
                 },
                 enabled = check == null,
                 singleLine = true,

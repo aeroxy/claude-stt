@@ -13,6 +13,9 @@ class VoiceServer private constructor(val url: HttpUrl, val key: String?) {
     fun transcribe(onEnd: (text: String, problem: Transcriber.Problem?) -> Unit) = Transcriber(client, url, key, onEnd)
 
     companion object {
+        /** A scheme if there is one, a host that isn't empty or left with a bare colon, and the rest. OkHttp alone would read `/voice` or `http:/host` as a host named "voice" or "http". */
+        private val ADDRESS = Regex("""(?:(https?|wss?)://)?([^/\\?#]*[^/\\?#:](?:[/\\?#].*)?)""", RegexOption.IGNORE_CASE)
+
         private val client by lazy {
             OkHttpClient.Builder()
                 // A gateway may send strangers to another website. Following would hide that the key is wrong.
@@ -31,13 +34,9 @@ class VoiceServer private constructor(val url: HttpUrl, val key: String?) {
 
         /** Takes the whole address and leaves its path and query alone, since a gateway can put the socket anywhere. Without a scheme it's HTTPS. */
         fun parseAddress(text: String): HttpUrl? {
-            val typed = text.trim()
-            val scheme = when (typed.substringBefore("://", "https").lowercase()) {
-                "https", "wss" -> "https"
-                "http", "ws" -> "http"
-                else -> return null
-            }
-            val url = "$scheme://${typed.substringAfter("://")}".toHttpUrlOrNull() ?: return null
+            val (scheme, rest) = ADDRESS.matchEntire(text.trim())?.destructured ?: return null
+            val plain = scheme.lowercase() == "http" || scheme.lowercase() == "ws"
+            val url = "${if (plain) "http" else "https"}://$rest".toHttpUrlOrNull() ?: return null
             return url.takeIf { it.fragment == null && it.username.isEmpty() && it.password.isEmpty() }
         }
 
