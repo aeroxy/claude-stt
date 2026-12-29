@@ -177,14 +177,15 @@ class BubbleService : AccessibilityService() {
 
         private fun SurroundingText.position() = if (offset >= 0) offset + selectionStart else -1
 
-        override fun replace(delete: Int, insert: String) {
-            val connection = connection ?: return
+        override fun replace(delete: Int, insert: String): Boolean {
+            val connection = connection ?: return false
             home = field
-            // As one change if possible: an app that resets its text box after every change would lose the second of two. Asked in two ways, because with a wrong position this would overwrite something else.
-            if (delete > 0 && at >= delete && connection.getSurroundingText(0, 0, 0)?.position() == at) {
+            // As one change if possible: an app that resets its text box after every change would lose the second of two. Asked in two ways, because with a wrong position, or a cursor that has just moved, this would overwrite something else.
+            if (delete > 0 && at >= 0) {
+                if (at < delete || connection.getSurroundingText(0, 0, 0)?.position() != at) return false
                 connection.setSelection(at - delete, at)
                 connection.commitText(insert, 1, null)
-                return
+                return true
             }
             if (delete > 0) {
                 // Deleting skips the word that a keyboard is marking, and committing ends the marking.
@@ -192,6 +193,7 @@ class BubbleService : AccessibilityService() {
                 connection.deleteSurroundingText(delete, 0)
             }
             if (insert.isNotEmpty()) connection.commitText(insert, 1, null)
+            return true
         }
     }
 

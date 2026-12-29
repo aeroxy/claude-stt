@@ -5,8 +5,8 @@ interface Cursor {
     /** The [length] characters right before the cursor, or fewer at the start. Null if that can't be told right now: it's not the right text box, something is selected, or the app doesn't answer. */
     fun before(length: Int): String?
 
-    /** Deletes [delete] characters before the cursor, then writes [insert] there. */
-    fun replace(delete: Int, insert: String)
+    /** Deletes [delete] characters before the cursor, then writes [insert] there. False, with nothing changed, if the cursor has moved since [before]. */
+    fun replace(delete: Int, insert: String): Boolean
 }
 
 /**
@@ -31,7 +31,10 @@ class LiveText(private val cursor: Cursor) {
             return false
         }
         val same = written.commonPrefixWith(text).length
-        cursor.replace(written.length - same, text.substring(same))
+        if (!cursor.replace(written.length - same, text.substring(same))) {
+            lost = true
+            return false
+        }
         written = text
         return true
     }
