@@ -11,6 +11,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
@@ -31,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.PathEffect
@@ -154,6 +156,8 @@ private fun ModeSwitch(selected: Mode, enabled: Boolean, onSelect: (Mode) -> Uni
                 onClick = { onSelect(mode) },
                 enabled = enabled,
                 shape = SegmentedButtonDefaults.itemShape(index = index, count = labels.size, baseShape = MaterialTheme.shapes.medium),
+                // Material would fade the selected label too, and faded it can't be read on orange.
+                colors = SegmentedButtonDefaults.colors(disabledActiveContentColor = MaterialTheme.colorScheme.onSecondaryContainer),
             ) { Text(stringResource(label), maxLines = 1) }
         }
     }
@@ -181,6 +185,7 @@ private fun TalkButton(@DrawableRes icon: Int, listening: Boolean, busy: Boolean
             shape = RoundedCornerShape(40.dp),
             color = Tile,
             contentColor = Paper,
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),  // the icon's rim, which shows the edge in dark mode
             modifier = Modifier.size(176.dp),
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -279,7 +284,12 @@ private fun PairScreen(current: Pairing?, onBack: (() -> Unit)?, onPair: (Pairin
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false),
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedButton(onClick = { pairing?.let(onPair) }, enabled = pairing != null, shape = MaterialTheme.shapes.medium) { Text(stringResource(R.string.pair_connect)) }
+            OutlinedButton(
+                onClick = { pairing?.let(onPair) },
+                enabled = pairing != null,
+                shape = MaterialTheme.shapes.medium,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            ) { Text(stringResource(R.string.pair_connect)) }
         }
     }
 }
