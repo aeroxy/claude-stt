@@ -73,7 +73,7 @@ class BubbleService : AccessibilityService() {
 
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (transcriber != null && bubble.state == BubbleView.State.LISTENING) tap()
+            if (transcriber != null && bubble.state == BubbleView.State.LISTENING) finish()
         }
     }
 
@@ -109,11 +109,15 @@ class BubbleService : AccessibilityService() {
             BubbleView.State.IDLE -> start()
             BubbleView.State.LISTENING -> {
                 target = box
-                bubble.state = BubbleView.State.FINISHING
-                recorder?.stop()
+                finish()
             }
             BubbleView.State.FINISHING -> Unit
         }
+    }
+
+    private fun finish() {
+        bubble.state = BubbleView.State.FINISHING
+        recorder?.stop()
     }
 
     private fun start() {
