@@ -20,6 +20,7 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.SurroundingText
 import androidx.annotation.RequiresApi
 import wtf.oops.aero.claudestt.core.Cursor
 import wtf.oops.aero.claudestt.core.LiveText
@@ -167,18 +168,20 @@ class BubbleService : AccessibilityService() {
         private val connection get() = inputMethod?.currentInputConnection
 
         override fun before(length: Int): String? {
-            // Not another box that happens to end in the same words, and never one for a password. Going by the count alone would also stop at an app that restarts the input after every change.
+            // Not another box that happens to end in the same words, and never one for a password. The count tells boxes apart best, but goes up too when an app restarts the input after a change, so it only counts while none of the words are in there.
             if (!takesLive || (if (length == 0) box != target else field != home)) return null
             val around = connection?.getSurroundingText(length, 0, 0) ?: return null
-            at = if (around.offset >= 0) around.offset + around.selectionStart else -1
+            at = around.position()
             return beforeCursor(around.text, around.selectionStart, around.selectionEnd, length)
         }
+
+        private fun SurroundingText.position() = if (offset >= 0) offset + selectionStart else -1
 
         override fun replace(delete: Int, insert: String) {
             val connection = connection ?: return
             home = field
-            if (delete > 0 && at >= delete) {
-                // As one change: an app that resets its text box after every change would lose the second of two.
+            // As one change if possible: an app that resets its text box after every change would lose the second of two. Asked in two ways, because with a wrong position this would overwrite something else.
+            if (delete > 0 && at >= delete && connection.getSurroundingText(0, 0, 0)?.position() == at) {
                 connection.setSelection(at - delete, at)
                 connection.commitText(insert, 1, null)
                 return
@@ -276,6 +279,7 @@ class BubbleService : AccessibilityService() {
     private fun drop() {
         val area = area()
         settings.place = PointF((place.x - area.left) / (area.width() - side).toFloat(), (place.y - area.top) / (area.height() - side).toFloat())
+        transcriber?.let { preview(it.text) }  // dragging hid it
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -284,6 +288,7 @@ class BubbleService : AccessibilityService() {
         if (!shown) return
         settle()
         windowManager.updateViewLayout(bubble, place)
+        transcriber?.let { preview(it.text) }
     }
 
     private fun balloon() = balloon ?: Balloon(this, windowManager).also { balloon = it }
