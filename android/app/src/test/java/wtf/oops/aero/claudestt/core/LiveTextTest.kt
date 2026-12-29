@@ -83,6 +83,28 @@ class LiveTextTest {
     }
 
     @Test
+    fun `doesn't call it written once the box was lost, even if the words are the same again`() {
+        val box = Box()
+        val live = LiveText(box)
+        live.write("hello")
+        box.replace(5, "")
+        assertFalse(live.write("hello there"))
+        assertFalse(live.write("hello"))
+    }
+
+    @Test
+    fun `goes on where it stopped if the app just didn't answer for a moment`() {
+        val box = Box()
+        val live = LiveText(box)
+        live.write("one")
+        box.tells = false
+        assertFalse(live.write("one two"))
+        box.tells = true
+        assertTrue(live.write("one two three"))
+        assertEquals("one two three", box.text)
+    }
+
+    @Test
     fun `writes nothing where the app doesn't say what's there`() {
         val box = Box().apply { tells = false }
         val live = LiveText(box)
@@ -90,6 +112,14 @@ class LiveTextTest {
         assertEquals("", box.text)
         assertFalse(live.started)
         assertTrue("there is nothing to take back", live.write(""))
+    }
+
+    @Test
+    fun `shortens a long text from the front`() {
+        assertEquals("short", newest("short", 10))
+        assertEquals("…two three", newest("one two three", 11))
+        assertEquals("no word starts nearby", "…" + "字".repeat(26) + " API", newest("字".repeat(50) + " API", 30))
+        assertEquals("not half an emoji", "…\uD83D\uDE00", newest("\uD83D\uDE00\uD83D\uDE00", 3))
     }
 
     @Test

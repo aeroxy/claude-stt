@@ -14,6 +14,7 @@ import android.view.WindowManager.LayoutParams
 import android.widget.TextView
 import androidx.annotation.RequiresApi
 import androidx.compose.ui.graphics.toArgb
+import wtf.oops.aero.claudestt.core.newest
 
 /** A window over other apps, placed from the top left corner of the whole screen, bars and all. */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
@@ -31,6 +32,7 @@ internal class Balloon(context: Context, private val windowManager: WindowManage
     private val main = Handler(Looper.getMainLooper())
     private val params = overlay(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, LayoutParams.FLAG_NOT_TOUCHABLE)
     private var shown = false
+    private var previewed: Any? = null
     private val view = TextView(context).apply {
         textSize = 14f
         setTextColor(Paper.toArgb())
@@ -53,9 +55,13 @@ internal class Balloon(context: Context, private val windowManager: WindowManage
 
     /** The words as they come, the newest of them, until it's hidden. */
     fun preview(text: String, bubble: Rect, area: Rect) {
+        val words = newest(text, PREVIEW)
+        val now = Triple(words, bubble, area)
+        if (now == previewed) return
         main.removeCallbacksAndMessages(null)
         view.accessibilityPaneTitle = null
-        put(if (text.length > PREVIEW) "…" + text.takeLast(PREVIEW).substringAfter(' ') else text, bubble, area)
+        put(words, bubble, area)
+        previewed = now
     }
 
     /** On whichever side of the bubble has more room. */
@@ -74,6 +80,7 @@ internal class Balloon(context: Context, private val windowManager: WindowManage
         main.removeCallbacksAndMessages(null)
         if (shown) windowManager.removeView(view)
         shown = false
+        previewed = null
     }
 
     private companion object {

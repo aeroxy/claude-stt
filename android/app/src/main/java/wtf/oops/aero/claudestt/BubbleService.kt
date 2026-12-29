@@ -54,9 +54,11 @@ class BubbleService : AccessibilityService() {
     private var typing = false
     /** And one that can be written into while the words are still coming. */
     private var takesLive = false
+    /** Which one it is, as far as its app says. */
+    private var field: Pair<String, Int>? = null
     /** Counts how often the cursor has come to a text box, perhaps the same one again. */
     private var box = 0
-    /** The one it was in when the dictation was started, or finished. */
+    /** The count when the dictation was started. */
     private var target = 0
 
     private var recorder: Recorder? = null
@@ -107,6 +109,7 @@ class BubbleService : AccessibilityService() {
     private fun at(attribute: EditorInfo?) {
         typing = attribute != null && attribute.packageName != packageName && takesProse(attribute.inputType)
         takesLive = typing && takesLiveText(attribute!!.inputType)
+        field = attribute?.let { it.packageName.orEmpty() to it.fieldId }
         main.removeCallbacks(update)
         main.postDelayed(update, if (typing) 0 else 300)
     }
@@ -114,10 +117,7 @@ class BubbleService : AccessibilityService() {
     private fun tap() {
         when (bubble.state) {
             BubbleView.State.IDLE -> start()
-            BubbleView.State.LISTENING -> {
-                target = box
-                finish()
-            }
+            BubbleView.State.LISTENING -> finish()
             BubbleView.State.FINISHING -> Unit
         }
     }
@@ -159,31 +159,36 @@ class BubbleService : AccessibilityService() {
 
     /** Another app's text box, as an accessibility service gets to use it. */
     private inner class Here : Cursor {
-        private val box get() = inputMethod?.currentInputConnection
+        /** The one it wrote into first. */
+        private var home: Pair<String, Int>? = null
+        private val connection get() = inputMethod?.currentInputConnection
 
         override fun before(length: Int): String? {
-            val around = box?.getSurroundingText(length, 0, 0) ?: return null
-            if (around.selectionStart != around.selectionEnd) return null
-            return around.text.substring(0, around.selectionStart).takeLast(length)
+            // Not another box that happens to end in the same words, and never one for a password. Going by the count alone would also stop at an app that restarts the input after every change.
+            if (!takesLive || (if (home == null) box != target else field != home)) return null
+            val around = connection?.getSurroundingText(length, 0, 0) ?: return null
+            // An app can answer anything here.
+            if (around.selectionStart != around.selectionEnd || around.selectionStart !in 0..around.text.length) return null
+            // Web editors keep some spaces as non-breaking ones.
+            return around.text.substring(0, around.selectionStart).takeLast(length).replace('\u00A0', ' ')
         }
 
         override fun replace(delete: Int, insert: String) {
-            val box = box ?: return
+            val connection = connection ?: return
+            home = field
             if (delete > 0) {
                 // Deleting skips the word that a keyboard is marking, and committing ends the marking.
-                box.commitText("", 1, null)
-                box.deleteSurroundingText(delete, 0)
+                connection.commitText("", 1, null)
+                connection.deleteSurroundingText(delete, 0)
             }
-            if (insert.isNotEmpty()) box.commitText(insert, 1, null)
+            if (insert.isNotEmpty()) connection.commitText(insert, 1, null)
         }
     }
 
     /** Shows the words while they're being said: in the text box, or beside the bubble where that can't be done. */
     private fun preview(text: String) {
-        if (live.started || (takesLive && box == target)) {
-            if (live.write(text)) return
-        }
-        if (text.isNotEmpty()) balloon().preview(text, bounds(), area())
+        if (text != transcriber?.text) return  // the next one is here already
+        if (live.write(text) || text.isEmpty()) balloon?.hide() else if (!bubble.touched) balloon().preview(text, bounds(), area())
     }
 
     private fun ended(text: String, problem: Problem?) {
@@ -193,6 +198,7 @@ class BubbleService : AccessibilityService() {
             return
         }
         reset()
+        if (text.isEmpty()) live.write("")
         val copied = text.isNotEmpty() && !put(text)
         val messages = listOfNotNull(
             if (copied) getString(if (live.started) R.string.copied_whole else R.string.copied) else null,
@@ -208,10 +214,10 @@ class BubbleService : AccessibilityService() {
 
     /** Where the cursor is, or on the clipboard if that's no longer the same text box. */
     private fun put(text: String): Boolean {
-        if (live.started && live.write(text)) return true
         val here = inputMethod?.currentInputConnection
-        // Not if some of it is in a text box already, or that would be there twice.
-        if (!live.started && typing && box == target && here != null) {
+        if (live.started) {
+            if (live.write(text)) return true
+        } else if (typing && box == target && here != null) {
             here.commitText(text, 1, null)
             return true
         }
