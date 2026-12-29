@@ -5,11 +5,19 @@ package wtf.oops.aero.claudestt.ui
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -20,6 +28,14 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -39,6 +55,7 @@ import wtf.oops.aero.claudestt.R
 import wtf.oops.aero.claudestt.core.Link
 import wtf.oops.aero.claudestt.core.MacMode
 import wtf.oops.aero.claudestt.core.Pairing
+import kotlin.math.PI
 
 @Composable
 fun ClaudeSttApp(dictation: Dictation, onTap: () -> Unit) {
@@ -112,7 +129,7 @@ private fun TalkScreen(dictation: Dictation, pairing: Pairing, onTap: () -> Unit
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
                     Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-                    if (link == Link.WrongCode) Button(onClick = onEdit) { Text(stringResource(R.string.pair_title)) }
+                    if (link == Link.WrongCode) Button(onClick = onEdit, shape = MaterialTheme.shapes.medium) { Text(stringResource(R.string.pair_title)) }
                     dictation.micProblem?.let {
                         Text(
                             stringResource(if (it == MicProblem.NOT_ALLOWED) R.string.mic_not_allowed else R.string.mic_unavailable),
@@ -136,37 +153,59 @@ private fun ModeSwitch(selected: Mode, enabled: Boolean, onSelect: (Mode) -> Uni
                 selected = mode == selected,
                 onClick = { onSelect(mode) },
                 enabled = enabled,
-                shape = SegmentedButtonDefaults.itemShape(index = index, count = labels.size),
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = labels.size, baseShape = MaterialTheme.shapes.medium),
             ) { Text(stringResource(label), maxLines = 1) }
         }
     }
 }
 
-/** The bubble from the Mac, big enough to hit without looking. The ring follows the voice. */
+private val Grey = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+
+/** The logo as a button, big enough to hit without looking. The outline follows the voice, and the bot is grey when there's no Mac to talk to, as on the Mac. */
 @Composable
 private fun TalkButton(@DrawableRes icon: Int, listening: Boolean, busy: Boolean, enabled: Boolean, level: Float, label: String, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val scale by animateFloatAsState(1f + 0.28f * level, label = "ring")
+    val scale by animateFloatAsState(1f + 0.28f * level, label = "outline")
     Box(Modifier.size(256.dp), contentAlignment = Alignment.Center) {
         if (listening) {
             Box(
                 Modifier.size(196.dp).graphicsLayer {
                     scaleX = scale
                     scaleY = scale
-                }.border(3.dp, colors.primary, CircleShape),
+                }.border(3.dp, Orange, RoundedCornerShape(50.dp)),
             )
         }
-        if (busy) CircularProgressIndicator(Modifier.size(196.dp), strokeWidth = 3.dp)
+        if (busy) BusyOutline()
         Surface(
             onClick = onClick,
             enabled = enabled,
-            shape = CircleShape,
-            color = if (listening) colors.primary else if (enabled) colors.primaryContainer else colors.surfaceVariant,
-            contentColor = if (listening) colors.onPrimary else if (enabled) colors.onPrimaryContainer else colors.onSurfaceVariant,
+            shape = RoundedCornerShape(40.dp),
+            color = Tile,
+            contentColor = Paper,
             modifier = Modifier.size(176.dp),
         ) {
-            Box(contentAlignment = Alignment.Center) { Icon(painterResource(icon), contentDescription = label) }
+            Box(contentAlignment = Alignment.Center) {
+                Image(painterResource(icon), contentDescription = label, colorFilter = Grey.takeUnless { enabled || busy })
+            }
         }
+    }
+}
+
+/** A quarter of the outline, running around the button. */
+@Composable
+private fun BusyOutline() {
+    val turn by rememberInfiniteTransition(label = "busy").animateFloat(0f, 1f, infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "turn")
+    Canvas(Modifier.size(196.dp).progressSemantics()) {
+        val stroke = 3.dp.toPx()
+        val side = size.width - stroke
+        val radius = 50.dp.toPx() - stroke / 2
+        val length = 4 * (side - 2 * radius) + 2 * PI.toFloat() * radius
+        drawRoundRect(
+            color = Orange,
+            topLeft = Offset(stroke / 2, stroke / 2),
+            size = Size(side, side),
+            cornerRadius = CornerRadius(radius),
+            style = Stroke(stroke, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(length / 4, length * 3 / 4), (1 - turn) * length)),
+        )
     }
 }
 
@@ -214,6 +253,7 @@ private fun PairScreen(current: Pairing?, onBack: (() -> Unit)?, onPair: (Pairin
                             .addExtra(Intents.Scan.SHOW_MISSING_CAMERA_PERMISSION_DIALOG, false),  // its text blames a broken camera
                     )
                 },
+                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(R.string.scan)) }
             scanProblem?.let { Text(stringResource(it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
@@ -225,6 +265,7 @@ private fun PairScreen(current: Pairing?, onBack: (() -> Unit)?, onPair: (Pairin
                 label = { Text(stringResource(R.string.pair_address)) },
                 placeholder = { Text("192.168.1.20") },
                 singleLine = true,
+                shape = MaterialTheme.shapes.medium,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -234,10 +275,11 @@ private fun PairScreen(current: Pairing?, onBack: (() -> Unit)?, onPair: (Pairin
                 label = { Text(stringResource(R.string.pair_code)) },
                 placeholder = { Text("XXXX-XXXX-XXXX-XXXX") },
                 singleLine = true,
+                shape = MaterialTheme.shapes.medium,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false),
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedButton(onClick = { pairing?.let(onPair) }, enabled = pairing != null) { Text(stringResource(R.string.pair_connect)) }
+            OutlinedButton(onClick = { pairing?.let(onPair) }, enabled = pairing != null, shape = MaterialTheme.shapes.medium) { Text(stringResource(R.string.pair_connect)) }
         }
     }
 }
