@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- ic_launcher_foreground for themed icons, which keep only the shape: the eyes are cut out, and a gap separates the headphones from the head. -->
+<!-- ic_launcher_foreground for themed icons, which keep only the shape: the eyes are cut out, and the headphones are a pixel wider so that a gap runs between them and the head. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
@@ -13,6 +13,6 @@
         <path
             android:fillColor="#FFFFFFFF"
             android:fillType="evenOdd"
-            android:pathData="M4,-3H12V-2H14V-1H15V1H14V0H13V-1H3V0H2V1H1V-1H2V-2H4ZM-1,1H1V6H-1ZM15,1H17V6H15ZM2,0H14V8H13V10H12V8H11V10H10V8H6V10H5V8H4V10H3V8H2ZM4,2V4H5V2ZM11,2V4H12V2Z" />
+            android:pathData="M3,-3H13V-2H15V-1H16V1H17V6H15V0H14V-1H2V0H1V6H-1V1H0V-1H1V-2H3ZM2,0H14V8H13V10H12V8H11V10H10V8H6V10H5V8H4V10H3V8H2ZM4,2V4H5V2ZM11,2V4H12V2Z" />
     </group>
 </vector>
