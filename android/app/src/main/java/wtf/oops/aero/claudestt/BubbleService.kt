@@ -25,6 +25,7 @@ import wtf.oops.aero.claudestt.core.Cursor
 import wtf.oops.aero.claudestt.core.LiveText
 import wtf.oops.aero.claudestt.core.Transcriber
 import wtf.oops.aero.claudestt.core.Transcriber.Problem
+import wtf.oops.aero.claudestt.core.beforeCursor
 import wtf.oops.aero.claudestt.core.takesLiveText
 import wtf.oops.aero.claudestt.core.takesProse
 import wtf.oops.aero.claudestt.ui.Balloon
@@ -161,21 +162,27 @@ class BubbleService : AccessibilityService() {
     private inner class Here : Cursor {
         /** The one it wrote into first. */
         private var home: Pair<String, Int>? = null
+        /** Where the cursor was in the whole text when last asked, or -1 if the app doesn't say. */
+        private var at = -1
         private val connection get() = inputMethod?.currentInputConnection
 
         override fun before(length: Int): String? {
             // Not another box that happens to end in the same words, and never one for a password. Going by the count alone would also stop at an app that restarts the input after every change.
-            if (!takesLive || (if (home == null) box != target else field != home)) return null
+            if (!takesLive || (if (length == 0) box != target else field != home)) return null
             val around = connection?.getSurroundingText(length, 0, 0) ?: return null
-            // An app can answer anything here.
-            if (around.selectionStart != around.selectionEnd || around.selectionStart !in 0..around.text.length) return null
-            // Web editors keep some spaces as non-breaking ones.
-            return around.text.substring(0, around.selectionStart).takeLast(length).replace('\u00A0', ' ')
+            at = if (around.offset >= 0) around.offset + around.selectionStart else -1
+            return beforeCursor(around.text, around.selectionStart, around.selectionEnd, length)
         }
 
         override fun replace(delete: Int, insert: String) {
             val connection = connection ?: return
             home = field
+            if (delete > 0 && at >= delete) {
+                // As one change: an app that resets its text box after every change would lose the second of two.
+                connection.setSelection(at - delete, at)
+                connection.commitText(insert, 1, null)
+                return
+            }
             if (delete > 0) {
                 // Deleting skips the word that a keyboard is marking, and committing ends the marking.
                 connection.commitText("", 1, null)
@@ -198,14 +205,15 @@ class BubbleService : AccessibilityService() {
             return
         }
         reset()
-        if (text.isEmpty()) live.write("")
+        val stuck = text.isEmpty() && !live.write("")
         val copied = text.isNotEmpty() && !put(text)
         val messages = listOfNotNull(
+            if (stuck) getString(R.string.cancelled_too_late) else null,
             if (copied) getString(if (live.started) R.string.copied_whole else R.string.copied) else null,
             when {
                 problem == Problem.Broken && text.isNotEmpty() -> getString(R.string.server_cut_off)
                 problem != null -> describe(problem)
-                text.isEmpty() -> getString(R.string.heard_nothing)
+                text.isEmpty() && !stuck -> getString(R.string.heard_nothing)
                 else -> null
             },
         )

@@ -80,7 +80,7 @@ class TranscriberTest {
         assertEquals("Hello, world." to null, end())
         assertEquals("Bearer the-key", server.takeRequest().headers["Authorization"])
         assertArrayEquals(chunks.reduce { all, chunk -> all + chunk }, synchronized(audio) { audio.readByteArray() })
-        assertEquals("each text as it came", List(50) { "hello" } + "Hello, world.", texts.toList())
+        assertEquals("each text once", listOf("hello", "Hello, world."), texts.toList())
         assertNull("it ended twice", ends.poll(300, TimeUnit.MILLISECONDS))
     }
 

@@ -115,6 +115,26 @@ class LiveTextTest {
     }
 
     @Test
+    fun `takes a web editor's non-breaking spaces for spaces`() {
+        val box = Box()
+        val live = LiveText(box)
+        live.write("one two")
+        box.text = "one\u00A0two"
+        assertTrue(live.write("one two\u00A0three"))
+        box.text = box.text.replace('\u00A0', ' ')
+        assertTrue(live.write("one two\u00A0three four"))
+    }
+
+    @Test
+    fun `makes sense of what an app says about its cursor, or doesn't try`() {
+        assertEquals("two", beforeCursor("one two", 7, 7, 3))
+        assertEquals("one", beforeCursor("one two", 3, 3, 10))
+        assertEquals("", beforeCursor("", 0, 0, 5))
+        assertEquals("something is selected", null, beforeCursor("one two", 0, 3, 3))
+        for (nowhere in listOf(-1, 8, 1000)) assertEquals("$nowhere", null, beforeCursor("one two", nowhere, nowhere, 3))
+    }
+
+    @Test
     fun `shortens a long text from the front`() {
         assertEquals("short", newest("short", 10))
         assertEquals("…two three", newest("one two three", 11))
