@@ -14,6 +14,8 @@ class VoiceServerTest {
             "http://192.168.1.20:7777/claude_code/speech_to_text/voice_stream" to "http://192.168.1.20:7777/claude_code/speech_to_text/voice_stream",
             "WS://mac.local:7777/voice" to "http://mac.local:7777/voice",
             "https://stt.example.com" to "https://stt.example.com/",
+            "stt.example.com/voice?next=https://other.example" to "https://stt.example.com/voice?next=https://other.example",
+            "http://[::1]:7777/voice" to "http://[::1]:7777/voice",
         )) {
             val server = VoiceServer.of(typed, "")!!
             assertEquals(typed, url, server.address)
@@ -23,7 +25,7 @@ class VoiceServerTest {
 
     @Test
     fun `turns down what isn't an address`() {
-        for (typed in listOf("", "https://", "ftp://stt.example.com", "a b", "stt.example.com/#x", "https://me:secret@stt.example.com", "stt.example.com:port")) {
+        for (typed in listOf("", "https://", "https:///voice", "/voice", "http:", "http:/127.0.0.1:7777/voice", "https://https://stt.example.com/voice", "ftp://stt.example.com", "a b", "stt.example.com/#x", "https://me:secret@stt.example.com", "stt.example.com:port")) {
             assertNull(typed, VoiceServer.of(typed, ""))
         }
     }
