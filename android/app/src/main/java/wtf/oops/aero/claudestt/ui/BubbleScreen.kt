@@ -49,7 +49,8 @@ internal fun BubbleScreen(onBack: () -> Unit) {
     var key by rememberSaveable { mutableStateOf(saved?.key.orEmpty()) }
     var scanProblem by rememberSaveable { mutableStateOf<Int?>(null) }
     val server = VoiceServer.of(address, key)
-    val badAddress = address.isNotBlank() && VoiceServer.parseAddress(address) == null
+    val url = VoiceServer.parseAddress(address)
+    val badAddress = address.isNotBlank() && url == null
     val badKey = key.isNotBlank() && VoiceServer.normalizeKey(key) == null
     val scan = rememberQrScanner { text ->
         val scanned = text?.let(VoiceServer::normalizeKey)
@@ -123,9 +124,11 @@ internal fun BubbleScreen(onBack: () -> Unit) {
                     checkProblem = null
                 },
                 label = { Text(stringResource(R.string.pair_address)) },
-                placeholder = { Text("stt.example.com") },
+                placeholder = { Text("https://") },
                 isError = badAddress,
-                supportingText = if (badAddress) ({ Text(stringResource(R.string.bubble_bad_address)) }) else null,
+                supportingText = {
+                    Text(stringResource(if (badAddress) R.string.bubble_bad_address else if (url?.isHttps == false) R.string.bubble_plain_address else R.string.bubble_address_hint))
+                },
                 enabled = check == null,
                 singleLine = true,
                 shape = MaterialTheme.shapes.medium,
@@ -157,9 +160,9 @@ internal fun BubbleScreen(onBack: () -> Unit) {
                     scan()
                 }
                 Button(
-                    // Emptying both forgets the server, which turns the bubble off.
+                    // Emptying the address forgets the server, which turns the bubble off.
                     onClick = { if (server != null) checkAndSave(server) else save(null) },
-                    enabled = check == null && (server != null || (address.isBlank() && key.isBlank())) && (server?.address != saved?.address || server?.key != saved?.key),
+                    enabled = check == null && (server != null || address.isBlank()) && (server?.address != saved?.address || server?.key != saved?.key),
                     shape = MaterialTheme.shapes.medium,
                 ) { Text(stringResource(if (check == null) R.string.bubble_save else R.string.bubble_checking)) }
             }

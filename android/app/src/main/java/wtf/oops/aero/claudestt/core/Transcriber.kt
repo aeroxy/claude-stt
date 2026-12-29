@@ -15,7 +15,7 @@ import org.json.JSONObject
  *
  * [onEnd] is called once, on any thread, unless it's cancelled first: with everything that was heard, even if something went wrong.
  */
-class Transcriber(client: OkHttpClient, url: HttpUrl, key: String, private val onEnd: (text: String, problem: Problem?) -> Unit) {
+class Transcriber(client: OkHttpClient, url: HttpUrl, key: String?, private val onEnd: (text: String, problem: Problem?) -> Unit) {
     sealed interface Problem {
         data object Unreachable : Problem
 
@@ -35,7 +35,7 @@ class Transcriber(client: OkHttpClient, url: HttpUrl, key: String, private val o
 
     // Last, because the listener can be called before this constructor returns. That's also why it never uses this property.
     private val socket = client.newWebSocket(
-        Request.Builder().url(url).header("Authorization", "Bearer $key").build(),
+        Request.Builder().url(url).apply { if (key != null) header("Authorization", "Bearer $key") }.build(),
         object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) = synchronized(this@Transcriber) { open = true }
 

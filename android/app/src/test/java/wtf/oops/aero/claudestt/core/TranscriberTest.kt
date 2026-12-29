@@ -49,7 +49,7 @@ class TranscriberTest {
         client.dispatcher.executorService.shutdown()
     }
 
-    private fun transcriber() = Transcriber(client, server.url("/voice"), "the-key") { text, problem -> ends.put(text to problem) }
+    private fun transcriber(key: String? = "the-key") = Transcriber(client, server.url("/voice"), key) { text, problem -> ends.put(text to problem) }
 
     private fun end() = ends.poll(5, TimeUnit.SECONDS)
 
@@ -80,6 +80,15 @@ class TranscriberTest {
         assertEquals("Bearer the-key", server.takeRequest().headers["Authorization"])
         assertArrayEquals(chunks.reduce { all, chunk -> all + chunk }, synchronized(audio) { audio.readByteArray() })
         assertNull("it ended twice", ends.poll(300, TimeUnit.MILLISECONDS))
+    }
+
+    @Test
+    fun `sends no key when there is none`() {
+        answerWithVoice()
+        atTheEnd = { it.send("""{"type":"TranscriptStreamEnd"}""") }
+        transcriber(key = null).finish()
+        assertEquals("" to null, end())
+        assertNull(server.takeRequest().headers["Authorization"])
     }
 
     @Test

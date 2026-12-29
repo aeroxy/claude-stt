@@ -67,12 +67,21 @@ Switch the app to **Microphone** and tap the button: the Mac plays what the phon
 
 ## Dictate into the phone itself
 
-From Android 13 on, the app can also put the bot over your other apps. It shows up while you're in a text box: tap it, talk, tap it again, and the text goes where the cursor is. The Mac has no part in this. The phone needs a server of its own to talk to, which is [claude-proxy](https://github.com/aeroxy/claude-proxy) behind a gateway with HTTPS that:
+From Android 13 on, the app can also put the bot over your other apps. It shows up while you're in a text box: tap it, talk, tap it again, and the text goes where the cursor is. The bubble doesn't go through the Mac app: it talks to [claude-proxy](https://github.com/aeroxy/claude-proxy)'s voice socket directly, wherever the phone can reach that.
 
-- asks for a key, sent as `Authorization: Bearer <key>`, because claude-proxy lets anyone in
-- opens only `/claude_code/speech_to_text/voice_stream`, and passes WebSockets through
+In the app, choose **Set up the bubble** on the screen for connecting to the Mac. It wants:
 
-In the app, choose **Set up the bubble** on the screen for connecting to the Mac. It wants the gateway's address and key, the microphone, and to be turned on in Android's accessibility settings. Android calls that a restricted setting for an app that isn't from a store: open **App info**, tap ⋮, then **Allow restricted settings**.
+- **The address** of the voice socket, all of it. claude-proxy's own path is `/claude_code/speech_to_text/voice_stream`, but a gateway can put it anywhere.
+- **A key**, if something there asks for one. It's sent as `Authorization: Bearer <key>`.
+- The microphone, and to be turned on in Android's accessibility settings. Android calls that a restricted setting for an app that isn't from a store: open **App info**, tap ⋮, then **Allow restricted settings**.
+
+claude-proxy only listens on its own machine and lets in anyone who gets there, so what the phone reaches is usually something in front of it:
+
+- **On the internet**, a gateway with HTTPS that asks for a key, passes WebSockets through and opens nothing but the voice socket: `https://stt.example.com/voice`, say.
+- **Over USB**, claude-proxy by itself. Run `adb reverse tcp:7777 tcp:7777` on its machine and use `http://127.0.0.1:7777/claude_code/speech_to_text/voice_stream`, without a key.
+- **On a network you trust**, plain `http://` works too. Others there can hear what you say and read the key.
+
+Good to know:
 
 - It needs the accessibility permission because nothing less may float over other apps, type into them and use the microphone meanwhile. Android's warning is the same for every app with that permission. This one only hears when a text box becomes active, in which app and of what kind. It can't see the screen, and doesn't read what's in the text box.
 - Drag the bot to move it. Hold it to throw a dictation away.
