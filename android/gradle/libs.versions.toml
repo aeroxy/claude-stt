@@ -4,6 +4,8 @@ kotlin = "2.4.21"
 activity = "1.13.0"
 composeBom = "2026.11.01"
 junit = "4.13.2"
+okhttp = "5.5.1"
+orgJson = "20260814"
 zxing = "4.3.0"
 
 [libraries]
@@ -13,6 +15,9 @@ androidx-compose-material-icons-core = { module = "androidx.compose.material:mat
 androidx-compose-material3 = { module = "androidx.compose.material3:material3" }
 androidx-compose-ui = { module = "androidx.compose.ui:ui" }
 junit = { module = "junit:junit", version.ref = "junit" }
+mockwebserver = { module = "com.squareup.okhttp3:mockwebserver3", version.ref = "okhttp" }
+okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
+org-json = { module = "org.json:json", version.ref = "orgJson" }
 zxing-android-embedded = { module = "com.journeyapps:zxing-android-embedded", version.ref = "zxing" }
 
 [plugins]

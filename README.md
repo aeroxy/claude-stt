@@ -65,6 +65,20 @@ The workflow signs the APK with a key from two repository secrets, so a new one 
 
 Switch the app to **Microphone** and tap the button: the Mac plays what the phone hears into [BlackHole](https://github.com/ExistentialAudio/BlackHole), a free virtual audio device, and makes that the Mac's default input until you tap again. Apps that use the default hear the phone right away; in an app with its own microphone setting, pick **BlackHole 2ch** there. Chrome has one too, at `chrome://settings/content/microphone`, and hears nothing from BlackHole while the phone is off. Nothing is transcribed. Install BlackHole once with `brew install --cask blackhole-2ch`, then restart the Mac.
 
+## Dictate into the phone itself
+
+From Android 13 on, the app can also put the bot over your other apps. It shows up while you're in a text box: tap it, talk, tap it again, and the text goes where the cursor is. The Mac has no part in this. The phone needs a server of its own to talk to, which is [claude-proxy](https://github.com/aeroxy/claude-proxy) behind a gateway with HTTPS that:
+
+- asks for a key, sent as `Authorization: Bearer <key>`, because claude-proxy lets anyone in
+- opens only `/claude_code/speech_to_text/voice_stream`, and passes WebSockets through
+
+In the app, choose **Set up the bubble** on the screen for connecting to the Mac. It wants the gateway's address and key, the microphone, and to be turned on in Android's accessibility settings. Android calls that a restricted setting for an app that isn't from a store: open **App info**, tap ⋮, then **Allow restricted settings**.
+
+- It needs the accessibility permission because nothing less may float over other apps, type into them and use the microphone meanwhile. Android's warning is the same for every app with that permission. This one only hears when a text box becomes active, in which app and of what kind. It doesn't ask to see the screen.
+- Drag the bot to move it. Hold it to throw a dictation away.
+- It stays away from passwords. If you leave the text box before the text is there, the text goes to the clipboard.
+- Some phones stop apps in the background, and the bot with them. Allow autostart for claude-stt and take it off battery saving.
+
 ## Files
 
 - `Sources/ClaudeSTT/`: the app, plain Swift and AppKit, no dependencies

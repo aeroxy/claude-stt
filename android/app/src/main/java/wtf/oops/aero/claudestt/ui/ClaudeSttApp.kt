@@ -2,8 +2,8 @@
 
 package wtf.oops.aero.claudestt.ui
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -46,9 +46,6 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.google.zxing.client.android.Intents
-import com.journeyapps.barcodescanner.ScanContract
-import com.journeyapps.barcodescanner.ScanOptions
 import wtf.oops.aero.claudestt.Dictation
 import wtf.oops.aero.claudestt.Dictation.MicProblem
 import wtf.oops.aero.claudestt.Dictation.Phase
@@ -62,10 +59,14 @@ import kotlin.math.PI
 @Composable
 fun ClaudeSttApp(dictation: Dictation, onTap: () -> Unit) {
     var editing by rememberSaveable { mutableStateOf(false) }
+    var bubble by rememberSaveable { mutableStateOf(false) }
     val pairing = dictation.pairing
-    if (pairing == null || editing) {
+    if (bubble) {
+        BackHandler { bubble = false }
+        BubbleScreen(onBack = { bubble = false })
+    } else if (pairing == null || editing) {
         BackHandler(enabled = editing) { editing = false }
-        PairScreen(pairing, onBack = { editing = false }.takeIf { pairing != null }) {
+        PairScreen(pairing, onBack = { editing = false }.takeIf { pairing != null }, onBubble = { bubble = true }) {
             dictation.pair(it)
             editing = false
         }
@@ -215,21 +216,16 @@ private fun BusyOutline() {
 }
 
 @Composable
-private fun PairScreen(current: Pairing?, onBack: (() -> Unit)?, onPair: (Pairing) -> Unit) {
+private fun PairScreen(current: Pairing?, onBack: (() -> Unit)?, onBubble: () -> Unit, onPair: (Pairing) -> Unit) {
     var address by rememberSaveable {
         mutableStateOf(current?.run { if (port == Pairing.DEFAULT_PORT) host else "$host:$port" }.orEmpty())
     }
     var code by rememberSaveable { mutableStateOf(current?.code.orEmpty()) }
     val pairing = Pairing.of(address, code)
     var scanProblem by rememberSaveable { mutableStateOf<Int?>(null) }
-    val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
-        val text = result.contents
+    val scan = rememberQrScanner { text ->
         val scanned = text?.let(Pairing::fromQr)
-        scanProblem = when {
-            result.originalIntent?.hasExtra(Intents.Scan.MISSING_CAMERA_PERMISSION) == true -> R.string.scan_no_camera
-            text != null && scanned == null -> R.string.scan_not_ours
-            else -> null
-        }
+        scanProblem = if (text == null) R.string.scan_no_camera else if (scanned == null) R.string.scan_not_ours else null
         scanned?.let(onPair)
     }
     Scaffold(
@@ -251,16 +247,7 @@ private fun PairScreen(current: Pairing?, onBack: (() -> Unit)?, onPair: (Pairin
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(stringResource(R.string.pair_body), style = MaterialTheme.typography.bodyMedium)
-            Button(
-                onClick = {
-                    scanner.launch(
-                        ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("").setBeepEnabled(false).setOrientationLocked(false)
-                            .addExtra(Intents.Scan.SHOW_MISSING_CAMERA_PERMISSION_DIALOG, false),  // its text blames a broken camera
-                    )
-                },
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(stringResource(R.string.scan)) }
+            Button(onClick = scan, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.scan)) }
             scanProblem?.let { Text(stringResource(it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
             HorizontalDivider()
             Text(stringResource(R.string.pair_type), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -290,6 +277,15 @@ private fun PairScreen(current: Pairing?, onBack: (() -> Unit)?, onPair: (Pairin
                 shape = MaterialTheme.shapes.medium,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = if (pairing != null) 1f else 0.38f)),
             ) { Text(stringResource(R.string.pair_connect)) }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                HorizontalDivider()
+                Text(stringResource(R.string.bubble_offer), style = MaterialTheme.typography.bodyMedium)
+                OutlinedButton(
+                    onClick = onBubble,
+                    shape = MaterialTheme.shapes.medium,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                ) { Text(stringResource(R.string.bubble_set_up)) }
+            }
         }
     }
 }
