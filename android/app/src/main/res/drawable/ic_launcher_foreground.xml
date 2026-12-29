@@ -1,26 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The bot and its sound waves from Resources/AppIcon.svg, 2 dp per pixel, inside the adaptive icon's 66 dp safe zone. -->
+<!-- The bot and its headphones from Resources/AppIcon.svg, 3 dp per pixel, inside the adaptive icon's 66 dp safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <group
-        android:scaleX="2"
-        android:scaleY="2"
-        android:translateX="38"
-        android:translateY="44">
+        android:scaleX="3"
+        android:scaleY="3"
+        android:translateX="30"
+        android:translateY="43.5">
+        <path
+            android:fillColor="#FFF6F2EA"
+            android:pathData="M4,-3H12V-2H14V-1H15V1H14V0H13V-1H3V0H2V1H1V-1H2V-2H4ZM-1,1H1V6H-1ZM15,1H17V6H15Z" />
+        <path
+            android:fillColor="#FFC9C1B2"
+            android:pathData="M1,1H2V6H1ZM14,1H15V6H14Z" />
         <path
             android:fillColor="#FFD97757"
-            android:fillType="evenOdd"
-            android:pathData="M2,0H14V4H16V6H14V8H13V10H12V8H11V10H10V8H6V10H5V8H4V10H3V8H2V6H0V4H2ZM4,2V4H5V2ZM11,2V4H12V2Z" />
+            android:pathData="M2,0H14V8H13V10H12V8H11V10H10V8H6V10H5V8H4V10H3V8H2Z" />
         <path
-            android:fillAlpha="0.9"
-            android:fillColor="#FFD97757"
-            android:pathData="M-4,2h1v4h-1zM-3,1h1v1h-1zM-3,6h1v1h-1zM19,2h1v4h-1zM18,1h1v1h-1zM18,6h1v1h-1z" />
-        <path
-            android:fillAlpha="0.45"
-            android:fillColor="#FFD97757"
-            android:pathData="M-7,1h1v6h-1zM-6,0h1v1h-1zM-6,7h1v1h-1zM-5,-1h1v1h-1zM-5,8h1v1h-1zM22,1h1v6h-1zM21,0h1v1h-1zM21,7h1v1h-1zM20,-1h1v1h-1zM20,8h1v1h-1z" />
+            android:fillColor="#FF1F1E1D"
+            android:pathData="M4,2H5V4H4ZM11,2H12V4H11Z" />
     </group>
 </vector>
