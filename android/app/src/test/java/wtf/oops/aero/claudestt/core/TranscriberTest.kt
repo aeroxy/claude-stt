@@ -24,7 +24,7 @@ class TranscriberTest {
 
     /** What the server got, and how it answers the end of the audio. */
     private val audio = Buffer()
-    private var atTheEnd: (WebSocket) -> Unit = {}
+    @Volatile private var atTheEnd: (WebSocket) -> Unit = {}
     private val voice = object : WebSocketListener() {
         override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
             synchronized(audio) { audio.write(bytes) }
@@ -106,22 +106,37 @@ class TranscriberTest {
     }
 
     @Test
-    fun `is content with what it heard when only the end is missing`() {
+    fun `takes a clean close after the audio for the end`() {
         answerWithVoice()
-        val closed = transcriber()
         atTheEnd = { it.close(1000, null) }
-        closed.audio(ByteArray(3200))
-        closed.finish()
+        val transcriber = transcriber()
+        transcriber.audio(ByteArray(3200))
+        transcriber.finish()
         assertEquals("hello" to null, end())
+    }
 
+    /** The end of the audio may never have arrived, however much text there is already. */
+    @Test
+    fun `says so when the end may be missing`() {
+        val endings = listOf<(WebSocket) -> Unit>({ it.cancel() }, { it.close(1011, "gone") }, {})
+        for ((index, ending) in endings.withIndex()) {
+            answerWithVoice()
+            atTheEnd = ending
+            val transcriber = transcriber()
+            transcriber.audio(ByteArray(3200))
+            Thread.sleep(300)  // for the first text to be back, without which this would pass too easily
+            transcriber.finish()
+            if (index == 2) transcriber.giveUp()
+            assertEquals("ending $index", Problem.Broken, end()?.second)
+        }
+    }
+
+    @Test
+    fun `an empty dictation ends without a problem`() {
         answerWithVoice()
-        val silent = transcriber()
-        atTheEnd = {}
-        silent.audio(ByteArray(3200))
-        silent.finish()
-        Thread.sleep(500)
-        silent.giveUp()
-        assertEquals("hello" to null, end())
+        atTheEnd = { it.send("""{"type":"TranscriptStreamEnd","outcome":"empty"}""") }
+        transcriber().finish()
+        assertEquals("" to null, end())
     }
 
     @Test

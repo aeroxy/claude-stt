@@ -53,7 +53,7 @@ class Recorder private constructor(private val record: AudioRecord, private val 
         private fun chunkBytes(mode: Mode) = mode.rate * mode.chunkMs / 1000 * 2
 
         /** Starts the microphone, or returns null if it can't be had. */
-        @SuppressLint("MissingPermission")  // MainActivity asks first
+        @SuppressLint("MissingPermission")  // callers check first
         fun open(mode: Mode): Recorder? {
             val smallest = AudioRecord.getMinBufferSize(mode.rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             if (smallest <= 0) return null

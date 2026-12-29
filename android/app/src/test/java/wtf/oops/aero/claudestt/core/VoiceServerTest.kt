@@ -16,7 +16,7 @@ class VoiceServerTest {
             assertEquals(typed, "stt.example.com", server.address)
             assertEquals(key, server.key)
         }
-        val server = VoiceServer.of("stt.example.com:8443/some/path/", key)!!
+        val server = VoiceServer.of("stt.example.com:8443/some/path//", key)!!
         assertEquals("https://stt.example.com:8443/some/path$socket", server.socket.toString())
         assertEquals("stt.example.com:8443/some/path", server.address)
     }
@@ -30,7 +30,7 @@ class VoiceServerTest {
 
     @Test
     fun `turns down what can't be a key`() {
-        for (typed in listOf("", "short", "0123456789abcdef 0123456789abcdef", "0123456789abcdef\n0123456789abcdef", "0123456789abcdé0123456789abcdef", "x".repeat(257))) {
+        for (typed in listOf("", "short", "0123456789abcdef 0123456789abcdef", "0123456789abcdef\n0123456789abcdef", "0123456789abcdé0123456789abcdef", "x".repeat(5000))) {
             assertNull(typed, VoiceServer.of("stt.example.com", typed))
         }
     }

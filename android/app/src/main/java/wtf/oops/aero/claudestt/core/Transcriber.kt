@@ -13,7 +13,7 @@ import org.json.JSONObject
 /**
  * One dictation over claude-proxy's voice socket, like Transcriber.swift on the Mac. What's said before the socket opens is held and sent once it does.
  *
- * [onEnd] is called once on a background thread, unless it's cancelled first: with everything that was heard, even if something went wrong.
+ * [onEnd] is called once, on any thread, unless it's cancelled first: with everything that was heard, even if something went wrong.
  */
 class Transcriber(client: OkHttpClient, url: HttpUrl, key: String, private val onEnd: (text: String, problem: Problem?) -> Unit) {
     sealed interface Problem {
@@ -22,7 +22,7 @@ class Transcriber(client: OkHttpClient, url: HttpUrl, key: String, private val o
         /** Something answered, but not with a voice socket. A gateway that doesn't know the key may look like any other website. */
         data class Refused(val status: Int) : Problem
 
-        /** The connection was lost, or closed too early. */
+        /** The connection was lost, so the end of the text may be missing. */
         data object Broken : Problem
     }
 
@@ -31,17 +31,18 @@ class Transcriber(client: OkHttpClient, url: HttpUrl, key: String, private val o
     private var finishing = false
     private var ended = false
 
-    // Last, because the listener can be called before this constructor returns.
+    // Last, because the listener can be called before this constructor returns. That's also why it never uses this property.
     private val socket = client.newWebSocket(
         Request.Builder().url(url).header("Authorization", "Bearer $key").build(),
         object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) = synchronized(this@Transcriber) { open = true }
 
-            override fun onMessage(webSocket: WebSocket, text: String) = heard(text)
+            override fun onMessage(webSocket: WebSocket, text: String) = heard(webSocket, text)
 
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-                webSocket.close(code, null)
-                end(Problem.Broken)
+                webSocket.close(1000, null)
+                val done = synchronized(this@Transcriber) { finishing } && code == 1000
+                end(if (done) null else Problem.Broken)
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) =
@@ -71,18 +72,18 @@ class Transcriber(client: OkHttpClient, url: HttpUrl, key: String, private val o
         socket.cancel()
     }
 
-    private fun heard(message: String) {
+    private fun heard(webSocket: WebSocket, message: String) {
         val json = try {
             JSONObject(message)
         } catch (_: JSONException) {
             return
         }
         when (json.optString("type")) {
-            // Each one is the whole transcript so far.
-            "TranscriptText" -> synchronized(this) { text = json.optString("data").trim() }
+            // Each one is the whole transcript so far. Not optString, which on Android reads null as the word "null".
+            "TranscriptText" -> synchronized(this) { text = (json.opt("data") as? String).orEmpty().trim() }
             "TranscriptStreamEnd" -> {
                 end(null)
-                socket.close(1000, null)
+                webSocket.close(1000, null)
             }
         }
     }
@@ -94,12 +95,7 @@ class Transcriber(client: OkHttpClient, url: HttpUrl, key: String, private val o
             if (ended) return
             ended = true
             heard = text
-            actual = when {
-                problem == Problem.Broken && !open -> Problem.Unreachable
-                // The audio was all sent and there is a transcript, so only its last polish is missing.
-                problem == Problem.Broken && finishing && text.isNotEmpty() -> null
-                else -> problem
-            }
+            actual = if (problem == Problem.Broken && !open) Problem.Unreachable else problem
         }
         onEnd(heard, actual)
     }

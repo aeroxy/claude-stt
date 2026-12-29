@@ -27,6 +27,13 @@
             </intent-filter>
         </activity>
 
+        <!-- Exported for the settings button on the bubble's page in Android's accessibility settings. -->
+        <activity
+            android:name=".BubbleActivity"
+            android:exported="true"
+            android:label="@string/bubble_title"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- The bot over other apps. Off until it's turned on in Android's accessibility settings, and only from Android 13, where a service can type without reading the screen. -->
         <service
             android:name=".BubbleService"

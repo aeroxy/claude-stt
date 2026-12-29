@@ -1,7 +1,7 @@
 package wtf.oops.aero.claudestt
 
 import android.content.Context
-import android.graphics.Point
+import android.graphics.PointF
 import wtf.oops.aero.claudestt.core.VoiceServer
 
 /** What the bubble needs to know, kept on this phone. */
@@ -13,10 +13,8 @@ class BubbleSettings(context: Context) {
         get() = VoiceServer.of(prefs.getString("address", null).orEmpty(), prefs.getString("key", null).orEmpty())
         set(new) = prefs.edit().putString("address", new?.address).putString("key", new?.key).apply()
 
-    /** Where it was dropped last, from the top left of the screen. */
-    var place: Point?
-        get() = if (prefs.contains("x")) Point(prefs.getInt("x", 0), prefs.getInt("y", 0)) else null
-        set(new) {
-            if (new != null) prefs.edit().putInt("x", new.x).putInt("y", new.y).apply()
-        }
+    /** Where it was dropped last, from 0 at the left and top to 1 at the right and bottom, which holds whichever way the phone is turned. */
+    var place: PointF
+        get() = PointF(prefs.getFloat("across", 1f).coerceIn(0f, 1f), prefs.getFloat("down", 0.4f).coerceIn(0f, 1f))
+        set(new) = prefs.edit().putFloat("across", new.x).putFloat("down", new.y).apply()
 }

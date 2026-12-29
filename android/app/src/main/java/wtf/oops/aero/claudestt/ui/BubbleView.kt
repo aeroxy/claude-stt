@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.os.SystemClock
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -55,9 +56,10 @@ class BubbleView(context: Context, private val onTap: () -> Unit, private val on
     private var dragging = false
     private var held = false
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
+    /** Only once it's let go, so that a drag can still start late. The buzz says that it's long enough. */
     private val hold = Runnable {
         held = true
-        onHold()
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
     }
 
     init {
@@ -107,10 +109,10 @@ class BubbleView(context: Context, private val onTap: () -> Unit, private val on
                 lastY = downY
                 dragging = false
                 held = false
-                postDelayed(hold, ViewConfiguration.getLongPressTimeout().toLong())
+                if (state != State.IDLE) postDelayed(hold, HOLD_MS)
             }
             MotionEvent.ACTION_MOVE -> {
-                if (!dragging && !held && hypot(event.rawX - downX, event.rawY - downY) > slop) {
+                if (!dragging && hypot(event.rawX - downX, event.rawY - downY) > slop) {
                     dragging = true
                     removeCallbacks(hold)
                 }
@@ -124,14 +126,24 @@ class BubbleView(context: Context, private val onTap: () -> Unit, private val on
             }
             MotionEvent.ACTION_UP -> {
                 removeCallbacks(hold)
-                if (dragging) onDrop() else if (!held) performClick()
+                if (dragging) onDrop() else if (held) onHold() else performClick()
+                dragging = false
             }
-            MotionEvent.ACTION_CANCEL -> {
-                removeCallbacks(hold)
-                if (dragging) onDrop()
-            }
+            MotionEvent.ACTION_CANCEL -> letGo()
         }
         return true
+    }
+
+    private fun letGo() {
+        removeCallbacks(hold)
+        if (dragging) onDrop()
+        dragging = false
+    }
+
+    /** The bubble can vanish from under a finger, and Android doesn't say so in onTouchEvent. */
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        letGo()
     }
 
     override fun performClick(): Boolean {
@@ -148,5 +160,7 @@ class BubbleView(context: Context, private val onTap: () -> Unit, private val on
         private const val CORNER = 49f
         private const val LINE = 8f
         private const val LAP_MS = 1200L
+        /** Longer than Android's own long press: a slow tap must not throw a dictation away. */
+        private const val HOLD_MS = 900L
     }
 }

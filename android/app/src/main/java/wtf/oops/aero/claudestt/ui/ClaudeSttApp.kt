@@ -2,6 +2,7 @@
 
 package wtf.oops.aero.claudestt.ui
 
+import android.content.Intent
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
@@ -39,6 +40,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -46,6 +48,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import wtf.oops.aero.claudestt.BubbleActivity
 import wtf.oops.aero.claudestt.Dictation
 import wtf.oops.aero.claudestt.Dictation.MicProblem
 import wtf.oops.aero.claudestt.Dictation.Phase
@@ -59,14 +62,10 @@ import kotlin.math.PI
 @Composable
 fun ClaudeSttApp(dictation: Dictation, onTap: () -> Unit) {
     var editing by rememberSaveable { mutableStateOf(false) }
-    var bubble by rememberSaveable { mutableStateOf(false) }
     val pairing = dictation.pairing
-    if (bubble) {
-        BackHandler { bubble = false }
-        BubbleScreen(onBack = { bubble = false })
-    } else if (pairing == null || editing) {
+    if (pairing == null || editing) {
         BackHandler(enabled = editing) { editing = false }
-        PairScreen(pairing, onBack = { editing = false }.takeIf { pairing != null }, onBubble = { bubble = true }) {
+        PairScreen(pairing, onBack = { editing = false }.takeIf { pairing != null }) {
             dictation.pair(it)
             editing = false
         }
@@ -216,7 +215,7 @@ private fun BusyOutline() {
 }
 
 @Composable
-private fun PairScreen(current: Pairing?, onBack: (() -> Unit)?, onBubble: () -> Unit, onPair: (Pairing) -> Unit) {
+private fun PairScreen(current: Pairing?, onBack: (() -> Unit)?, onPair: (Pairing) -> Unit) {
     var address by rememberSaveable {
         mutableStateOf(current?.run { if (port == Pairing.DEFAULT_PORT) host else "$host:$port" }.orEmpty())
     }
@@ -247,7 +246,7 @@ private fun PairScreen(current: Pairing?, onBack: (() -> Unit)?, onBubble: () ->
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(stringResource(R.string.pair_body), style = MaterialTheme.typography.bodyMedium)
-            Button(onClick = scan, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.scan)) }
+            Button(onClick = { scanProblem = null; scan() }, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.scan)) }
             scanProblem?.let { Text(stringResource(it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
             HorizontalDivider()
             Text(stringResource(R.string.pair_type), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -279,9 +278,10 @@ private fun PairScreen(current: Pairing?, onBack: (() -> Unit)?, onBubble: () ->
             ) { Text(stringResource(R.string.pair_connect)) }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 HorizontalDivider()
+                val context = LocalContext.current
                 Text(stringResource(R.string.bubble_offer), style = MaterialTheme.typography.bodyMedium)
                 OutlinedButton(
-                    onClick = onBubble,
+                    onClick = { context.startActivity(Intent(context, BubbleActivity::class.java)) },
                     shape = MaterialTheme.shapes.medium,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                 ) { Text(stringResource(R.string.bubble_set_up)) }
