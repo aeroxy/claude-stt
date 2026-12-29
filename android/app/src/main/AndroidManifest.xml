@@ -30,6 +30,8 @@
         <!-- Exported for the settings button on the bubble's page in Android's accessibility settings. -->
         <activity
             android:name=".BubbleActivity"
+            android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize"
+            android:enabled="@bool/has_bubble"
             android:exported="true"
             android:label="@string/bubble_title"
             android:windowSoftInputMode="adjustResize" />
