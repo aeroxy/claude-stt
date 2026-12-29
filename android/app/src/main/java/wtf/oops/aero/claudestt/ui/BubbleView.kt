@@ -130,9 +130,9 @@ class BubbleView(context: Context, private val onTap: () -> Unit, private val on
             }
             MotionEvent.ACTION_UP -> {
                 removeCallbacks(hold)
+                touched = false
                 if (dragging) onDrop() else if (held) onHold() else performClick()
                 dragging = false
-                touched = false
             }
             MotionEvent.ACTION_CANCEL -> letGo()
         }
@@ -141,9 +141,9 @@ class BubbleView(context: Context, private val onTap: () -> Unit, private val on
 
     private fun letGo() {
         removeCallbacks(hold)
+        touched = false
         if (dragging) onDrop()
         dragging = false
-        touched = false
     }
 
     /** The bubble can vanish from under a finger, and Android doesn't say so in onTouchEvent. */
