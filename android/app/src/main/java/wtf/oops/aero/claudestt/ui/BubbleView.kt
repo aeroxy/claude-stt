@@ -55,7 +55,7 @@ class BubbleView(context: Context, private val onTap: () -> Unit, private val on
     private var lastY = 0f
     private var dragging = false
     private var held = false
-    /** A finger is on it, and may yet turn out to tap or to hold. */
+    /** A finger is on it, to tap, to hold or to drag. */
     var touched = false
         private set
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
@@ -118,7 +118,6 @@ class BubbleView(context: Context, private val onTap: () -> Unit, private val on
             MotionEvent.ACTION_MOVE -> {
                 if (!dragging && hypot(event.rawX - downX, event.rawY - downY) > slop) {
                     dragging = true
-                    touched = false
                     removeCallbacks(hold)
                 }
                 if (dragging) {
