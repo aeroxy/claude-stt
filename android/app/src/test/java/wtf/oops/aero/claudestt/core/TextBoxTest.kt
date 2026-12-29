@@ -22,6 +22,12 @@ class TextBoxTest {
     }
 
     @Test
+    fun `isn't written into live where the app completes the words`() {
+        assertTrue(takesLiveText(TYPE_CLASS_TEXT or TYPE_TEXT_FLAG_MULTI_LINE))
+        for (type in listOf(TYPE_TEXT_VARIATION_URI, TYPE_TEXT_FLAG_AUTO_COMPLETE, TYPE_TEXT_VARIATION_PASSWORD)) assertFalse("$type", takesLiveText(TYPE_CLASS_TEXT or type))
+    }
+
+    @Test
     fun `is not for numbers, dates or what isn't a text box`() {
         for (type in listOf(TYPE_NULL, TYPE_CLASS_NUMBER, TYPE_CLASS_PHONE, TYPE_CLASS_DATETIME)) assertFalse("$type", takesProse(type))
     }

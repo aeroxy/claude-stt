@@ -39,7 +39,7 @@
     <string name="bubble_offer">The bot can also write into the apps on this phone. For that it needs an address where it can reach claude-proxy.</string>
     <string name="bubble_set_up">Set up the bubble</string>
     <string name="bubble_title">Dictate on this phone</string>
-    <string name="bubble_body">The bot floats over other apps while you\'re in a text box. Tap it, talk, tap it again, and the text goes where the cursor is. It needs three things.</string>
+    <string name="bubble_body">The bot floats over other apps while you\'re in a text box. Tap it and talk, and your words appear where the cursor is. Tap it again when you\'re done. It needs three things.</string>
     <string name="bubble_ready">All set. Tap a text box in any app and the bot shows up.</string>
     <string name="bubble_done">Done</string>
     <string name="bubble_server">Server</string>
@@ -56,22 +56,24 @@
     <string name="bubble_mic">Microphone</string>
     <string name="bubble_allow">Allow</string>
     <string name="bubble_access">Permission to type</string>
-    <string name="bubble_access_hint">Turn on claude-stt in Android\'s accessibility settings, usually under Downloaded apps. That lets the bot float over other apps and type into them. It can\'t see your screen, and it doesn\'t read what\'s in the text box.</string>
+    <string name="bubble_access_hint">Turn on claude-stt in Android\'s accessibility settings, usually under Downloaded apps. That lets the bot float over other apps and type into them. It can\'t see your screen, and in the text box it only checks that the words it wrote are still there.</string>
     <string name="bubble_access_open">Accessibility settings</string>
     <string name="bubble_restricted">If Android calls it a restricted setting, open App info, tap ⋮, then Allow restricted settings, and try again.</string>
     <string name="bubble_app_info">App info</string>
-    <string name="bubble_use">Drag the bot to move it. Hold it to throw a dictation away. It stays away from passwords. If you\'ve gone to another text box by the time the text is there, it goes to the clipboard.</string>
+    <string name="bubble_use">Drag the bot to move it. Hold it to throw a dictation away. It stays away from passwords. If you move the cursor or send the message while you talk, the whole text goes to the clipboard at the end.</string>
     <string name="bubble_killed">If the bot is gone after a while, the phone has stopped it. Allow autostart for claude-stt and take it off battery saving. On Xiaomi phones both are in App info.</string>
 
     <!-- The bubble -->
     <string name="bubble_service">claude-stt bubble</string>
-    <string name="bubble_service_description">Shows the bot while you\'re in a text box. Tap it to dictate, and it types what you said. It can\'t see your screen, and it doesn\'t read what\'s in the text box.</string>
+    <string name="bubble_service_description">Shows the bot while you\'re in a text box. Tap it to dictate, and it types what you say. It can\'t see your screen, and in the text box it only checks that the words it wrote are still there.</string>
     <string name="heard_nothing">Heard nothing.</string>
     <string name="copied">Copied, because you\'d left the text box.</string>
+    <string name="copied_whole">The text box has changed, so the whole text is on the clipboard.</string>
     <string name="cancelled">Thrown away.</string>
+    <string name="cancelled_too_late">Stopped, but the text box has changed, so the words that were in it stay.</string>
     <string name="server_unreachable">Can\'t reach the server.</string>
     <string name="server_refused">The server turned the bot down (%1$d). Check the address and the key.</string>
-    <string name="server_trouble">The server has a problem of its own (%1$d). Try again later.</string>
+    <string name="server_trouble">The server has a problem (%1$d). Check the address, or try again later.</string>
     <string name="server_cut_off">The connection broke, so the end may be missing.</string>
     <string name="server_broken">Lost the connection to the server.</string>
 </resources>

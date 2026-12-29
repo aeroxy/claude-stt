@@ -21,6 +21,7 @@ class TranscriberTest {
     private val server = MockWebServer()
     private val client = OkHttpClient.Builder().followRedirects(false).build()
     private val ends = LinkedBlockingQueue<Pair<String, Problem?>>()
+    private val texts = LinkedBlockingQueue<String>()
 
     /** What the server got, and how it answers the end of the audio. */
     private val audio = Buffer()
@@ -49,7 +50,7 @@ class TranscriberTest {
         client.dispatcher.executorService.shutdown()
     }
 
-    private fun transcriber(key: String? = "the-key") = Transcriber(client, server.url("/voice"), key) { text, problem -> ends.put(text to problem) }
+    private fun transcriber(key: String? = "the-key") = Transcriber(client, server.url("/voice"), key, texts::add) { text, problem -> ends.put(text to problem) }
 
     private fun end() = ends.poll(5, TimeUnit.SECONDS)
 
@@ -79,6 +80,7 @@ class TranscriberTest {
         assertEquals("Hello, world." to null, end())
         assertEquals("Bearer the-key", server.takeRequest().headers["Authorization"])
         assertArrayEquals(chunks.reduce { all, chunk -> all + chunk }, synchronized(audio) { audio.readByteArray() })
+        assertEquals("each text as it came", List(50) { "hello" } + "Hello, world.", texts.toList())
         assertNull("it ended twice", ends.poll(300, TimeUnit.MILLISECONDS))
     }
 
@@ -104,7 +106,7 @@ class TranscriberTest {
     fun `says so when there is no server`() {
         val url = server.url("/voice")
         server.close()
-        Transcriber(client, url, "the-key") { text, problem -> ends.put(text to problem) }
+        Transcriber(client, url, "the-key", {}) { text, problem -> ends.put(text to problem) }
         assertEquals("" to Problem.Unreachable, end())
     }
 

@@ -10,3 +10,7 @@ fun takesProse(inputType: Int): Boolean {
         else -> true
     }
 }
+
+/** Whether it can be written into while the words are still coming. Not where the app completes what's typed, such as a browser's address bar, because that changes the words. */
+fun takesLiveText(inputType: Int): Boolean =
+    takesProse(inputType) && inputType and InputType.TYPE_TEXT_FLAG_AUTO_COMPLETE == 0 && inputType and InputType.TYPE_MASK_VARIATION != InputType.TYPE_TEXT_VARIATION_URI
