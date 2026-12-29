@@ -288,7 +288,7 @@ private fun PairScreen(current: Pairing?, onBack: (() -> Unit)?, onPair: (Pairin
                 onClick = { pairing?.let(onPair) },
                 enabled = pairing != null,
                 shape = MaterialTheme.shapes.medium,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = if (pairing != null) 1f else 0.38f)),
             ) { Text(stringResource(R.string.pair_connect)) }
         }
     }
