@@ -201,7 +201,7 @@ class BubbleService : AccessibilityService() {
     /** Shows the words while they're being said: in the text box, or beside the bubble where that can't be done. */
     private fun preview(text: String) {
         if (text != transcriber?.text) return  // the next one is here already
-        if (live.write(text) || text.isEmpty()) balloon?.hide() else if (!bubble.touched) balloon().preview(text, bounds(), area())
+        if (live.write(text) || text.isEmpty() || !shown) balloon?.hide() else if (!bubble.touched) balloon().preview(text, bounds(), area())
     }
 
     private fun ended(text: String, problem: Problem?) {
@@ -282,7 +282,7 @@ class BubbleService : AccessibilityService() {
     private fun drop() {
         val area = area()
         settings.place = PointF((place.x - area.left) / (area.width() - side).toFloat(), (place.y - area.top) / (area.height() - side).toFloat())
-        if (shown) transcriber?.let { preview(it.text) }  // dragging hid it
+        transcriber?.let { preview(it.text) }  // dragging hid it
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

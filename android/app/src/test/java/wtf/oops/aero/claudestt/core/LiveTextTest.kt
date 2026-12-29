@@ -77,7 +77,7 @@ class LiveTextTest {
     }
 
     @Test
-    fun `changes nothing if the cursor moves at the last moment, and leaves the box alone from then on`() {
+    fun `changes nothing if the cursor moves at the last moment, and leaves the box alone once other words are before it`() {
         val box = Box()
         val live = LiveText(box)
         live.write("hello wor")
