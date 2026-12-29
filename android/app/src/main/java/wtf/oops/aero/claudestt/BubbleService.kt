@@ -27,6 +27,7 @@ import wtf.oops.aero.claudestt.core.LiveText
 import wtf.oops.aero.claudestt.core.Transcriber
 import wtf.oops.aero.claudestt.core.Transcriber.Problem
 import wtf.oops.aero.claudestt.core.beforeCursor
+import wtf.oops.aero.claudestt.core.cursorAt
 import wtf.oops.aero.claudestt.core.takesLiveText
 import wtf.oops.aero.claudestt.core.takesProse
 import wtf.oops.aero.claudestt.ui.Balloon
@@ -175,14 +176,14 @@ class BubbleService : AccessibilityService() {
             return beforeCursor(around.text, around.selectionStart, around.selectionEnd, length)
         }
 
-        private fun SurroundingText.position() = if (offset >= 0) offset + selectionStart else -1
+        private fun SurroundingText.position() = cursorAt(offset, text, selectionStart, selectionEnd)
 
         override fun replace(delete: Int, insert: String): Boolean {
             val connection = connection ?: return false
             home = field
             // As one change if possible: an app that resets its text box after every change would lose the second of two. Asked in two ways, because with a wrong position, or a cursor that has just moved, this would overwrite something else.
             if (delete > 0 && at >= 0) {
-                if (at < delete || connection.getSurroundingText(0, 0, 0)?.position() != at) return false
+                if (connection.getSurroundingText(0, 0, 0)?.position() != at) return false
                 connection.setSelection(at - delete, at)
                 connection.commitText(insert, 1, null)
                 return true
@@ -281,7 +282,7 @@ class BubbleService : AccessibilityService() {
     private fun drop() {
         val area = area()
         settings.place = PointF((place.x - area.left) / (area.width() - side).toFloat(), (place.y - area.top) / (area.height() - side).toFloat())
-        transcriber?.let { preview(it.text) }  // dragging hid it
+        if (shown) transcriber?.let { preview(it.text) }  // dragging hid it
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
