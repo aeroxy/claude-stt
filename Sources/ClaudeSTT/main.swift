@@ -374,8 +374,9 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         let inputs = AudioInput.all()
         menu.addItem(picker("Microphone", none: "System Default", of: inputs, chosen: inputs.contains { $0.uid == microphone } ? microphone : nil, #selector(pickMicrophone(_:))))
-        let mix = picker("Mix in", none: "Off", of: inputs.filter { $0.uid != VirtualMic.uid }, chosen: virtualMic.mixIn, #selector(pickMixIn(_:)))
-        mix.toolTip = "Heard along with the phone while it's a microphone"
+        let followDefault = AudioInput(id: 0, uid: VirtualMic.followDefault, name: "System Default", transport: "")
+        let mix = picker("Mix in", none: "Off", of: [followDefault] + inputs.filter { $0.uid != VirtualMic.uid }, chosen: virtualMic.mixIn, #selector(pickMixIn(_:)))
+        mix.toolTip = "Sent into BlackHole while an app is recording from it"
         menu.addItem(mix)
         menu.addItem(item("Phone…", #selector(setUpPhone), detail: phones.streaming ? "Microphone" : phones.connected ? "Connected" : phones.listening ? "On" : phones.code == nil ? "Off" : "Not listening"))
         menu.addItem(item("claude-proxy…", #selector(editProxy), detail: Endpoint.base))

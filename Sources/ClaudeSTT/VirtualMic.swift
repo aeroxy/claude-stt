@@ -1,7 +1,7 @@
 import AVFoundation
 import os
 
-/// Plays the phone's audio into BlackHole, a virtual device that hands whatever is played to it back as an input. It's also the Mac's default input meanwhile, so apps that don't let people pick a microphone hear the phone too. Another mic can be mixed in.
+/// Plays into BlackHole, a virtual device that hands whatever is played to it back as an input: the phone's audio while it's a microphone, and the mic picked under Mix in while an app records BlackHole. While the phone is a microphone, BlackHole is also the Mac's default input, so apps that don't let people pick a microphone hear the phone too.
 final class VirtualMic {
     /// The phone sends 48 kHz mono 16-bit little-endian. That's more than dictation needs, but calls and recordings are for people. It goes to both of BlackHole's channels.
     private static let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2)!
@@ -40,17 +40,21 @@ final class VirtualMic {
     }
 
     static let uid = "BlackHole2ch_UID"
+    /// In place of a mic's UID under Mix in: whichever is the Mac's default input.
+    static let followDefault = "default"
     private struct Sources { var phone = Waiting(), extra = Waiting() }
     private let waiting = OSAllocatedUnfairLock(initialState: Sources())
     private var unit: AUAudioUnit?
     private let extra = Mic(rate: 48000)
+    private var streaming = false  // the phone is a microphone
+    private var watched = Set<AudioObjectID>()  // the processes whose devices are
 
-    /// The UID of a mic to be heard along with the phone, or nil for none.
+    /// The UID of a mic to pass on through BlackHole, `followDefault`, or nil for none.
     var mixIn: String? {
         get { UserDefaults.standard.string(forKey: "mixIn") }
         set {
             UserDefaults.standard.set(newValue, forKey: "mixIn")
-            startExtra()
+            update()
         }
     }
 
@@ -59,10 +63,50 @@ final class VirtualMic {
             let new = Self.samples(pcm)
             waiting.withLock { $0.extra.add(new) }
         }
-        // It stops when that mic goes and starts again when it's back.
-        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main) { [unowned self] _, _ in
-            if AudioInput.all().first(where: { $0.uid == mixIn })?.id != extra.device { startExtra() }  // by ID, which is new after a reconnect too quick to be seen as gone
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        for selector in [kAudioHardwarePropertyDevices, kAudioHardwarePropertyDefaultInputDevice] {
+            AudioInput.watch(system, selector) { [unowned self] in update() }
+        }
+        AudioInput.watch(system, kAudioHardwarePropertyProcessObjectList) { [unowned self] in watchProcesses() }
+        watchProcesses()
+    }
+
+    /// A process's devices change when it starts or stops recording. It may only count as recording a moment later, so it's looked at twice.
+    private func watchProcesses() {
+        let now = Set(AudioInput.processes)
+        for process in now.subtracting(watched) {
+            AudioInput.watch(process, kAudioProcessPropertyDevices) { [unowned self] in
+                update()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.update() }
+            }
+        }
+        watched = now
+        update()
+    }
+
+    /// The mic to pass on now: none unless an app is recording BlackHole, so that it isn't held open all day. Never BlackHole itself, which would loop, and which is the default while the phone is a microphone.
+    private var wanted: AudioInput? {
+        guard let mixIn else { return nil }
+        let inputs = AudioInput.all()
+        guard let blackHole = inputs.first(where: { $0.uid == Self.uid }), AudioInput.othersRecord(blackHole.id) else { return nil }
+        let id = AudioInput.defaultID
+        let input = inputs.first { mixIn == Self.followDefault ? $0.id == id : $0.uid == mixIn }
+        return input?.uid == Self.uid ? nil : input
+    }
+
+    /// Starts and stops the picked mic, and the playing, to fit what's there now.
+    private func update() {
+        let input = wanted
+        do {
+            // By ID, which is new after a reconnect too quick to be seen as gone.
+            if input?.id != extra.device {
+                extra.stop()
+                waiting.withLock { ($0.extra.count, $0.extra.filling) = (0, true) }  // emptied in place: the audio thread may be waiting for this lock
+                if let input { try extra.start(device: input.uid, only: true) }
+            }
+            if streaming || extra.device != nil { try open() } else { close() }
+        } catch {
+            Logger().notice("mix in: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -74,61 +118,56 @@ final class VirtualMic {
 
     /// Nil, or why it can't. When another phone takes over, BlackHole stays the default input all along.
     func start() -> String? {
-        stopPlaying()
+        close()  // afresh: without what's left of the last phone, and in case the audio system has restarted
         let inputs = AudioInput.all()
         guard let device = inputs.first(where: { $0.uid == Self.uid }) else {
-            restoreInput()
+            stop()
             return "To use the phone as a microphone, install BlackHole 2ch on your Mac"
         }
-        waiting.withLock { $0 = Sources() }
         do {
-            let unit = try AUAudioUnit(componentDescription: AudioComponentDescription(componentType: kAudioUnitType_Output, componentSubType: kAudioUnitSubType_HALOutput, componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0))
-            try unit.setDeviceID(device.id)
-            try unit.inputBusses[0].setFormat(Self.format)
-            unit.outputProvider = { [waiting] _, _, frames, _, list in
-                let channels = UnsafeMutableAudioBufferListPointer(list)
-                for channel in channels { UnsafeMutableBufferPointer<Float>(channel).update(repeating: 0) }
-                waiting.withLockUnchecked {
-                    $0.phone.play(Int(frames), into: channels)
-                    $0.extra.play(Int(frames), into: channels)
-                }
-                return noErr
-            }
-            try unit.allocateRenderResources()
-            try unit.startHardware()
-            self.unit = unit
-            let id = AudioInput.defaultID
-            if let current = inputs.first(where: { $0.id == id }), id != device.id {
-                replaced = current.uid
-                AudioInput.defaultID = device.id
-            }
-            startExtra()
-            return nil
+            try open()
         } catch {
-            restoreInput()
+            stop()
             return "Can't play into BlackHole: \(error.localizedDescription)"
         }
+        streaming = true
+        let id = AudioInput.defaultID
+        if let current = inputs.first(where: { $0.id == id }), id != device.id {
+            replaced = current.uid
+            AudioInput.defaultID = device.id
+        }
+        update()
+        return nil
     }
 
     func stop() {
-        stopPlaying()
+        streaming = false
         restoreInput()
+        update()
     }
 
-    /// The picked mic or nothing: the default input is BlackHole itself by now, which would loop.
-    private func startExtra() {
-        extra.stop()
-        waiting.withLock { ($0.extra.count, $0.extra.filling) = (0, true) }  // emptied in place: the audio thread may be waiting for this lock
-        guard unit != nil, let mixIn, mixIn != Self.uid else { return }
-        do {
-            try extra.start(device: mixIn, only: true)
-        } catch {
-            Logger().notice("mix in: \(error.localizedDescription, privacy: .public)")
+    /// Starts playing into BlackHole, unless it already is.
+    private func open() throws {
+        guard unit == nil, let device = AudioInput.all().first(where: { $0.uid == Self.uid }) else { return }
+        waiting.withLock { $0 = Sources() }
+        let unit = try AUAudioUnit(componentDescription: AudioComponentDescription(componentType: kAudioUnitType_Output, componentSubType: kAudioUnitSubType_HALOutput, componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0))
+        try unit.setDeviceID(device.id)
+        try unit.inputBusses[0].setFormat(Self.format)
+        unit.outputProvider = { [waiting] _, _, frames, _, list in
+            let channels = UnsafeMutableAudioBufferListPointer(list)
+            for channel in channels { UnsafeMutableBufferPointer<Float>(channel).update(repeating: 0) }
+            waiting.withLockUnchecked {
+                $0.phone.play(Int(frames), into: channels)
+                $0.extra.play(Int(frames), into: channels)
+            }
+            return noErr
         }
+        try unit.allocateRenderResources()
+        try unit.startHardware()
+        self.unit = unit
     }
 
-    private func stopPlaying() {
-        extra.stop()
+    private func close() {
         unit?.stopHardware()
         unit?.deallocateRenderResources()
         unit = nil
