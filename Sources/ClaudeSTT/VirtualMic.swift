@@ -48,6 +48,7 @@ final class VirtualMic {
     private let extra = Mic(rate: 48000)
     private var streaming = false  // the phone is a microphone
     private var watched = Set<AudioObjectID>()  // the processes listened to
+    private var restarts = 0  // of the audio system
 
     /// The UID of a mic to pass on through BlackHole, `followDefault`, or nil for none.
     var mixIn: String? {
@@ -65,22 +66,30 @@ final class VirtualMic {
         }
         listen()
         // For what no listener says: an app that stops recording BlackHole but goes on playing into it, or one that started before it was listened to.
-        Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [unowned self] _ in if mixIn != nil { update() } }
+        let timer = Timer(timeInterval: 2, repeats: true) { [unowned self] _ in if mixIn != nil || streaming { update() } }
+        RunLoop.main.add(timer, forMode: .common)  // so it goes on while a menu is open
     }
 
     /// Done again when the audio system restarts, which forgets who was listening.
     private func listen() {
         let system = AudioObjectID(kAudioObjectSystemObject)
         for selector in [kAudioHardwarePropertyDevices, kAudioHardwarePropertyDefaultInputDevice] {
-            AudioInput.watch(system, selector) { [unowned self] in look() }
+            watch(system, selector) { [unowned self] in look() }
         }
-        AudioInput.watch(system, kAudioHardwarePropertyProcessObjectList) { [unowned self] in watchProcesses() }
-        AudioInput.watch(system, kAudioHardwarePropertyServiceRestarted) { [unowned self] in
-            close()
+        watch(system, kAudioHardwarePropertyProcessObjectList) { [unowned self] in watchProcesses() }
+        watch(system, kAudioHardwarePropertyServiceRestarted) { [unowned self] in
+            restarts += 1
+            shut()
             watched = []
             listen()
         }
         watchProcesses()
+    }
+
+    /// Listens until the audio system restarts. Should the old listeners outlive that, they're ignored, so they don't pile up.
+    private func watch(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ changed: @escaping () -> Void) {
+        let since = restarts
+        AudioInput.watch(object, selector) { [unowned self] in if restarts == since { changed() } }
     }
 
     /// A process says when it starts or stops using audio, and when its devices change, as they do when it takes up recording while it plays.
@@ -88,7 +97,7 @@ final class VirtualMic {
         let now = Set(AudioInput.processes)
         for process in now.subtracting(watched) {
             for selector in [kAudioProcessPropertyIsRunning, kAudioProcessPropertyDevices] {
-                AudioInput.watch(process, selector) { [unowned self] in look() }
+                watch(process, selector) { [unowned self] in look() }
             }
         }
         watched = now
@@ -114,7 +123,7 @@ final class VirtualMic {
     /// Starts and stops the picked mic, and the playing, to fit what's there now.
     private func update() {
         let input = wanted
-        guard streaming || input != nil else { return close() }
+        guard streaming || input != nil else { return shut() }
         do {
             try open()
             // By ID, which is new after a reconnect too quick to be seen as gone.
@@ -125,7 +134,7 @@ final class VirtualMic {
             }
         } catch {
             Logger().notice("mix in: \(error.localizedDescription, privacy: .public)")
-            if !streaming { close() }
+            if !streaming { shut() }
         }
     }
 
@@ -187,9 +196,13 @@ final class VirtualMic {
         self.unit = unit
     }
 
-    /// Stops the picked mic and the playing.
-    private func close() {
+    private func shut() {
         extra.stop()
+        close()
+    }
+
+    /// Stops the playing.
+    private func close() {
         unit?.stopHardware()
         unit?.deallocateRenderResources()
         unit = nil
