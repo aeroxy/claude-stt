@@ -14,13 +14,13 @@ struct AudioInput {
         }
     }
 
-    /// The processes using audio, as CoreAudio lists them.
-    static var processes: [AudioObjectID] { objects(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyProcessObjectList) }
+    /// The processes using audio, as CoreAudio lists them. Without this one: it would hear of its own doing, and playing into a device that's also an input looks like recording it.
+    static var processes: [AudioObjectID] { objects(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyProcessObjectList).filter { number($0, kAudioProcessPropertyPID) != UInt32(getpid()) } }
 
-    /// Whether a process other than this one is recording from the device, by itself or as part of an aggregate one, which is what echo cancellation makes. This process is left out because playing into a device that's also an input looks the same.
+    /// Whether a process other than this one is recording from the device, by itself or as part of an aggregate one, which is what echo cancellation makes.
     static func othersRecord(_ device: AudioDeviceID) -> Bool {
         processes.contains { process in
-            number(process, kAudioProcessPropertyIsRunningInput) != 0 && number(process, kAudioProcessPropertyPID) != UInt32(getpid())
+            number(process, kAudioProcessPropertyIsRunningInput) != 0
                 && objects(process, kAudioProcessPropertyDevices, kAudioObjectPropertyScopeInput).contains { $0 == device || objects($0, kAudioAggregateDevicePropertyActiveSubDeviceList).contains(device) }
         }
     }
