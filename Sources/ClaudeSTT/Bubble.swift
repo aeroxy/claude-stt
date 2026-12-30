@@ -7,7 +7,7 @@ enum Palette {
     static let edge = NSColor(srgbRed: 0x1A / 255.0, green: 0x19 / 255.0, blue: 0x17 / 255.0, alpha: 1)
     static let tile = NSColor(srgbRed: 0x2A / 255.0, green: 0x27 / 255.0, blue: 0x24 / 255.0, alpha: 1)
     static let cushion = NSColor(srgbRed: 0xC9 / 255.0, green: 0xC1 / 255.0, blue: 0xB2 / 255.0, alpha: 1)
-    static let paper = NSColor(srgbRed: 0xF3 / 255.0, green: 0xF0 / 255.0, blue: 0xEA / 255.0, alpha: 1)
+    static let paper = NSColor(srgbRed: 0xF6 / 255.0, green: 0xF2 / 255.0, blue: 0xEA / 255.0, alpha: 1)
     static let grey = NSColor(srgbRed: 0x7A / 255.0, green: 0x74 / 255.0, blue: 0x6B / 255.0, alpha: 1)
     static let red = NSColor(srgbRed: 0xE5 / 255.0, green: 0x48 / 255.0, blue: 0x4D / 255.0, alpha: 1)
     static let errorText = NSColor(srgbRed: 1, green: 0x9A / 255.0, blue: 0x9D / 255.0, alpha: 1)

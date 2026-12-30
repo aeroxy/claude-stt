@@ -373,7 +373,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(.separator())
         let inputs = AudioInput.all()
-        menu.addItem(picker("Microphone", none: "System Default", of: inputs, chosen: microphone, #selector(pickMicrophone(_:))))
+        menu.addItem(picker("Microphone", none: "System Default", of: inputs, chosen: inputs.contains { $0.uid == microphone } ? microphone : nil, #selector(pickMicrophone(_:))))
         let mix = picker("Mix in", none: "Off", of: inputs.filter { $0.uid != VirtualMic.uid }, chosen: virtualMic.mixIn, #selector(pickMixIn(_:)))
         mix.toolTip = "Heard along with the phone while it's a microphone"
         menu.addItem(mix)
@@ -388,9 +388,8 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(quit)
     }
 
-    /// A submenu of inputs to pick one from, or none. A pick that isn't connected shows as none until it's back.
+    /// A submenu of inputs to pick one from, or none. When `chosen` isn't among them, nothing is ticked.
     private func picker(_ title: String, none: String, of inputs: [AudioInput], chosen: String?, _ action: Selector) -> NSMenuItem {
-        let chosen = inputs.contains { $0.uid == chosen } ? chosen : nil
         let rows = NSMenu()
         for (name, uid) in [(none, nil)] + inputs.map({ ($0.name, Optional($0.uid)) }) {
             let row = item(name, action)

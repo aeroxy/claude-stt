@@ -21,13 +21,13 @@ final class VirtualMic {
             }
         }
 
-        /// Adds what's waiting to every channel. After running dry it waits for the cushion to build up again.
+        /// Adds what's waiting to every channel, no louder than full scale. After running dry it waits for the cushion to build up again.
         mutating func play(_ frames: Int, into channels: UnsafeMutableAudioBufferListPointer) {
             if count >= max(Self.cushion, frames) { filling = false }
             let ready = filling ? 0 : min(frames, count)
             for channel in channels {
                 let out = UnsafeMutableBufferPointer<Float>(channel)
-                for i in 0..<ready { out[i] += ring[(first + i) % ring.count] }
+                for i in 0..<ready { out[i] = min(max(out[i] + ring[(first + i) % ring.count], -1), 1) }
             }
             drop(ready)
             if ready < frames { filling = true }
@@ -62,7 +62,7 @@ final class VirtualMic {
         // It stops when that mic goes and starts again when it's back.
         var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main) { [unowned self] _, _ in
-            if AudioInput.all().contains(where: { $0.uid == mixIn }) != (extra.device != nil) { startExtra() }
+            if AudioInput.all().first(where: { $0.uid == mixIn })?.id != extra.device { startExtra() }  // by ID, which is new after a reconnect too quick to be seen as gone
         }
     }
 
@@ -118,7 +118,7 @@ final class VirtualMic {
     /// The picked mic or nothing: the default input is BlackHole itself by now, which would loop.
     private func startExtra() {
         extra.stop()
-        waiting.withLock { $0.extra = Waiting() }
+        waiting.withLock { ($0.extra.count, $0.extra.filling) = (0, true) }  // emptied in place: the audio thread may be waiting for this lock
         guard unit != nil, let mixIn, mixIn != Self.uid else { return }
         do {
             try extra.start(device: mixIn, only: true)
