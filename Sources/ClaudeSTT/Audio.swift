@@ -64,13 +64,13 @@ struct AudioInput {
     }
 }
 
-/// The microphone as socket-ready chunks plus a 0...1 voice level, both delivered on main.
+/// A microphone as chunks, socket-ready unless another rate is asked for, plus a 0...1 voice level, both delivered on main.
 ///
 /// An audio queue, because an AVAudioEngine goes silent when it's given another device than the default input, or when the default changes under it, which the phone does as a microphone.
 final class Mic {
     /// What the voice socket takes: 16 kHz mono 16-bit little-endian. The queue converts to it.
     static let format = AudioStreamBasicDescription(mSampleRate: 16000, mFormatID: kAudioFormatLinearPCM, mFormatFlags: kLinearPCMFormatFlagIsSignedInteger | kLinearPCMFormatFlagIsPacked, mBytesPerPacket: 2, mFramesPerPacket: 1, mBytesPerFrame: 2, mChannelsPerFrame: 1, mBitsPerChannel: 16, mReserved: 0)
-    private static let chunkBytes: UInt32 = 2560  // 80 ms
+    private static let chunkBytes: UInt32 = 2560  // 80 ms at 16 kHz
 
     /// Set these before starting.
     var onChunk: ((Data) -> Void)?
@@ -79,11 +79,15 @@ final class Mic {
     private(set) var device: AudioDeviceID?
     private var queue: AudioQueueRef?
     private let delivery = DispatchQueue(label: "mic")  // not main: stopping, on main, waits for what's being delivered
+    private let rate: Double
 
-    /// Records from the input with this UID, or the system default when it's nil or not connected.
-    func start(device uid: String?) throws {
+    init(rate: Double = Mic.format.mSampleRate) { self.rate = rate }
+
+    /// Records from the input with this UID, or the system default when it's nil or not connected. With `only`, it's that one or nothing.
+    func start(device uid: String?, only: Bool = false) throws {
         stop()
         var format = Self.format
+        format.mSampleRate = rate
         var new: AudioQueueRef?
         let onChunk = onChunk, onLevel = onLevel  // what's still on its way after stopping belongs to this recording, not to the next one
         AudioQueueNewInputWithDispatchQueue(&new, &format, 0, delivery) { queue, buffer, _, _, _ in
@@ -99,10 +103,15 @@ final class Mic {
         guard let new else { throw MicError.noInput }
         queue = new
         device = AudioInput.defaultID
+        var found = false
         if let uid, let chosen = AudioInput.all().first(where: { $0.uid == uid }) {
             var uid = uid as CFString
             let set = withUnsafePointer(to: &uid) { AudioQueueSetProperty(new, kAudioQueueProperty_CurrentDevice, $0, UInt32(MemoryLayout<CFString>.size)) }
-            if set == noErr { device = chosen.id }
+            if set == noErr { (device, found) = (chosen.id, true) }
+        }
+        if only && !found {
+            stop()
+            throw MicError.noInput
         }
         for _ in 0..<5 {
             var buffer: AudioQueueBufferRef?

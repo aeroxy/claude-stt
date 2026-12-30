@@ -373,18 +373,10 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(.separator())
         let inputs = AudioInput.all()
-        let chosen = inputs.contains { $0.uid == microphone } ? microphone : nil
-        let mics = NSMenu()
-        for (title, uid) in [("System Default", nil)] + inputs.map({ ($0.name, Optional($0.uid)) }) {
-            let row = item(title, #selector(pickMicrophone(_:)))
-            row.representedObject = uid
-            row.state = uid == chosen ? .on : .off
-            mics.addItem(row)
-            if uid == nil && !inputs.isEmpty { mics.addItem(.separator()) }
-        }
-        let micItem = NSMenuItem(title: "Microphone", action: nil, keyEquivalent: "")
-        micItem.submenu = mics
-        menu.addItem(micItem)
+        menu.addItem(picker("Microphone", none: "System Default", of: inputs, chosen: microphone, #selector(pickMicrophone(_:))))
+        let mix = picker("Mix in", none: "Off", of: inputs.filter { $0.uid != VirtualMic.uid }, chosen: virtualMic.mixIn, #selector(pickMixIn(_:)))
+        mix.toolTip = "Heard along with the phone while it's a microphone"
+        menu.addItem(mix)
         menu.addItem(item("Phone…", #selector(setUpPhone), detail: phones.streaming ? "Microphone" : phones.connected ? "Connected" : phones.listening ? "On" : phones.code == nil ? "Off" : "Not listening"))
         menu.addItem(item("claude-proxy…", #selector(editProxy), detail: Endpoint.base))
         menu.addItem(.separator())
@@ -394,6 +386,22 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let quit = NSMenuItem(title: "Quit claude-stt", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.addItem(quit)
+    }
+
+    /// A submenu of inputs to pick one from, or none. A pick that isn't connected shows as none until it's back.
+    private func picker(_ title: String, none: String, of inputs: [AudioInput], chosen: String?, _ action: Selector) -> NSMenuItem {
+        let chosen = inputs.contains { $0.uid == chosen } ? chosen : nil
+        let rows = NSMenu()
+        for (name, uid) in [(none, nil)] + inputs.map({ ($0.name, Optional($0.uid)) }) {
+            let row = item(name, action)
+            row.representedObject = uid
+            row.state = uid == chosen ? .on : .off
+            rows.addItem(row)
+            if uid == nil && !inputs.isEmpty { rows.addItem(.separator()) }
+        }
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.submenu = rows
+        return item
     }
 
     private func item(_ title: String, _ action: Selector, detail: String? = nil) -> NSMenuItem {
@@ -441,6 +449,10 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Takes effect from the next dictation. A chosen mic that's unplugged falls back to the default until it's back.
     @objc private func pickMicrophone(_ sender: NSMenuItem) {
         microphone = sender.representedObject as? String
+    }
+
+    @objc private func pickMixIn(_ sender: NSMenuItem) {
+        virtualMic.mixIn = sender.representedObject as? String
     }
 
     @objc private func editProxy() {
