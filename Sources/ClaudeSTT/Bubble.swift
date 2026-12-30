@@ -5,7 +5,8 @@ enum Palette {
     static let orange = NSColor(srgbRed: 0xD9 / 255.0, green: 0x77 / 255.0, blue: 0x57 / 255.0, alpha: 1)
     static let ink = NSColor(srgbRed: 0x1F / 255.0, green: 0x1E / 255.0, blue: 0x1D / 255.0, alpha: 1)
     static let edge = NSColor(srgbRed: 0x1A / 255.0, green: 0x19 / 255.0, blue: 0x17 / 255.0, alpha: 1)
-    static let glass = edge.withAlphaComponent(0.9)
+    static let tile = NSColor(srgbRed: 0x2A / 255.0, green: 0x27 / 255.0, blue: 0x24 / 255.0, alpha: 1)
+    static let cushion = NSColor(srgbRed: 0xC9 / 255.0, green: 0xC1 / 255.0, blue: 0xB2 / 255.0, alpha: 1)
     static let paper = NSColor(srgbRed: 0xF3 / 255.0, green: 0xF0 / 255.0, blue: 0xEA / 255.0, alpha: 1)
     static let grey = NSColor(srgbRed: 0x7A / 255.0, green: 0x74 / 255.0, blue: 0x6B / 255.0, alpha: 1)
     static let red = NSColor(srgbRed: 0xE5 / 255.0, green: 0x48 / 255.0, blue: 0x4D / 255.0, alpha: 1)
@@ -20,6 +21,12 @@ enum Pixels {
         CGRect(x: 10, y: 8, width: 1, height: 2), CGRect(x: 12, y: 8, width: 1, height: 2),
     ]
     static let eyes = [CGRect(x: 4, y: 2, width: 1, height: 2), CGRect(x: 11, y: 2, width: 1, height: 2)]
+    /// The headphones of the app icon, where the arms rest: the band and cups, then the cushions.
+    static let headphones = [
+        CGRect(x: 4, y: -3, width: 8, height: 1), CGRect(x: 2, y: -2, width: 12, height: 1), CGRect(x: 1, y: -1, width: 2, height: 1), CGRect(x: 13, y: -1, width: 2, height: 1),
+        CGRect(x: 1, y: 0, width: 1, height: 1), CGRect(x: 14, y: 0, width: 1, height: 1), CGRect(x: -1, y: 1, width: 2, height: 5), CGRect(x: 15, y: 1, width: 2, height: 5),
+    ]
+    static let cushions = [CGRect(x: 1, y: 1, width: 1, height: 5), CGRect(x: 14, y: 1, width: 1, height: 5)]
     /// 7 x 9, the keyhole last so even-odd filling cuts it out.
     static let lock = [
         CGRect(x: 1, y: 1, width: 1, height: 3), CGRect(x: 5, y: 1, width: 1, height: 3), CGRect(x: 2, y: 0, width: 3, height: 1),
@@ -69,12 +76,13 @@ final class FloatingPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-/// The 44pt glass bubble with the bot inside.
+/// The 44pt tile with the bot and its headphones, the same as the Android bubble.
 final class BubbleView: NSView {
     enum State { case idle, listening, finishing, offline }
 
-    static let disc: CGFloat = 44
-    static let side: CGFloat = 88  // room for the ring at full size, its glow and the badge
+    static let tile: CGFloat = 44
+    static let side: CGFloat = 88  // room for the outline at full size, the z's and the badge
+    private static let outline: CGFloat = 48.5, corner: CGFloat = 12.25
 
     var state = State.idle { didSet { apply() } }
     var locked = false { didSet { apply() } }
@@ -83,9 +91,9 @@ final class BubbleView: NSView {
     var onDrop: (() -> Void)?
     var contextMenu: (() -> NSMenu)?
 
-    let discFrame = NSRect(x: (side - disc) / 2, y: (side - disc) / 2, width: disc, height: disc)
+    let tileFrame = NSRect(x: (side - tile) / 2, y: (side - tile) / 2, width: tile, height: tile)
 
-    private let base = CALayer(), figure = CALayer(), bot = CAShapeLayer(), eyes = CAShapeLayer(), zs = CAShapeLayer()
+    private let base = CALayer(), figure = CALayer(), bot = CAShapeLayer(), eyes = CAShapeLayer(), phones = CAShapeLayer(), cushions = CAShapeLayer(), zs = CAShapeLayer()
     private let ring = CAShapeLayer(), spin = CAShapeLayer(), badge = CALayer(), dot = CALayer()
     private var dragStart: (mouse: NSPoint, origin: NSPoint)?
     private var dragged = false
@@ -100,46 +108,47 @@ final class BubbleView: NSView {
     init() {
         super.init(frame: NSRect(x: 0, y: 0, width: Self.side, height: Self.side))
         wantsLayer = true
-        let d = discFrame
+        let d = tileFrame
 
         base.frame = d
-        base.cornerRadius = Self.disc / 2
-        base.backgroundColor = Palette.glass.cgColor
+        base.cornerRadius = 10
+        base.backgroundColor = Palette.tile.cgColor
         base.borderWidth = 1
-        base.borderColor = NSColor(white: 1, alpha: 0.13).cgColor
+        base.borderColor = NSColor(white: 1, alpha: 0.14).cgColor
         base.shadowColor = NSColor.black.cgColor
-        base.shadowOpacity = 0.4
-        base.shadowRadius = 9
-        base.shadowOffset = CGSize(width: 0, height: -6)
+        base.shadowOpacity = 0.35
+        base.shadowRadius = 3.5
+        base.shadowOffset = CGSize(width: 0, height: -1.25)
 
+        let around = (Self.outline - Self.tile) / 2
         for layer in [ring, spin] {
-            layer.frame = d.insetBy(dx: -4, dy: -4)
-            layer.path = CGPath(ellipseIn: CGRect(origin: .zero, size: layer.frame.size).insetBy(dx: 1, dy: 1), transform: nil)
+            layer.frame = d.insetBy(dx: -around, dy: -around)
+            layer.path = CGPath(roundedRect: CGRect(origin: .zero, size: layer.frame.size), cornerWidth: Self.corner, cornerHeight: Self.corner, transform: nil)
             layer.fillColor = nil
             layer.strokeColor = Palette.orange.cgColor
             layer.lineWidth = 2
             layer.opacity = 0
         }
-        ring.shadowColor = Palette.orange.cgColor
-        ring.shadowOpacity = 0.55
-        ring.shadowRadius = 7
-        ring.shadowOffset = .zero
-        spin.strokeEnd = 0.3
+        // A quarter of the way round, which runs along the outline while finishing.
+        let lap = Self.lap
+        spin.lineDashPattern = [lap / 4, lap * 3 / 4].map { NSNumber(value: $0) }
         spin.lineCap = .round
 
-        // 16 x 10 pixels at 1.5pt each
-        figure.frame = CGRect(x: d.midX - 12, y: d.midY - 7.5, width: 24, height: 15)
+        // 16 x 10 pixels at 2pt each. With the headphones it's 13 rows, from 3 above the bot, and that's what's centred.
+        figure.frame = CGRect(x: d.midX - 16, y: d.midY - 13, width: 32, height: 20)
         bot.fillColor = Palette.orange.cgColor
+        phones.fillColor = Palette.paper.cgColor
+        cushions.fillColor = Palette.cushion.cgColor
         eyes.fillColor = Palette.ink.cgColor
         zs.fillColor = Palette.paper.withAlphaComponent(0.9).cgColor
         zs.shadowColor = NSColor.black.cgColor
         zs.shadowOpacity = 0.5
         zs.shadowRadius = 1.5
         zs.shadowOffset = .zero
-        for layer in [bot, eyes, zs] { figure.addSublayer(layer) }
+        for layer in [bot, phones, cushions, eyes, zs] { figure.addSublayer(layer) }
         render(Pose())
 
-        badge.frame = CGRect(x: d.maxX - 15, y: d.minY - 5, width: 20, height: 20)
+        badge.frame = CGRect(x: d.maxX - 12, y: d.minY - 8, width: 20, height: 20)
         badge.cornerRadius = 10
         badge.backgroundColor = Palette.orange.cgColor
         badge.borderWidth = 2
@@ -151,7 +160,7 @@ final class BubbleView: NSView {
         glyph.fillColor = Palette.ink.cgColor
         badge.addSublayer(glyph)
 
-        dot.frame = CGRect(x: d.maxX - 10.5, y: d.maxY - 10.5, width: 10.5, height: 10.5)
+        dot.frame = CGRect(x: d.maxX - 8.25, y: d.maxY - 8.25, width: 10.5, height: 10.5)
         dot.cornerRadius = 5.25
         dot.backgroundColor = Palette.red.cgColor
         dot.borderWidth = 2
@@ -164,10 +173,13 @@ final class BubbleView: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    /// Follows the voice: the ring grows up to 1.28x.
+    /// How far it is around the outline.
+    private static var lap: CGFloat { 4 * (outline - 2 * corner) + 2 * .pi * corner }
+
+    /// Follows the voice: the outline grows up to 1.24x.
     func setLevel(_ level: Float) {
         guard state == .listening else { return }
-        let scale = 1 + 0.28 * CGFloat(level)
+        let scale = 1 + 0.24 * CGFloat(level)
         CATransaction.begin()
         CATransaction.setAnimationDuration(0.09)
         ring.transform = CATransform3DMakeScale(scale, scale, 1)
@@ -197,10 +209,10 @@ final class BubbleView: NSView {
         }
 
         if state == .finishing, spin.animation(forKey: "spin") == nil {
-            let turn = CABasicAnimation(keyPath: "transform.rotation.z")
+            let turn = CABasicAnimation(keyPath: "lineDashPhase")
             turn.fromValue = 0
-            turn.toValue = -2 * Double.pi
-            turn.duration = 0.7
+            turn.toValue = Self.lap
+            turn.duration = 1.2
             turn.repeatCount = .infinity
             spin.add(turn, forKey: "spin")
         } else if state != .finishing {
@@ -224,9 +236,11 @@ final class BubbleView: NSView {
     private func render(_ pose: Pose) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        bot.path = Pixels.path(pose.body, unit: 1.5, rows: 10)
-        eyes.path = Pixels.path(pose.eyes, unit: 1.5, rows: 10)
-        zs.path = Pixels.path(pose.extras, unit: 1.5, rows: 10)
+        bot.path = Pixels.path(pose.body, unit: 2, rows: 10)
+        eyes.path = Pixels.path(pose.eyes, unit: 2, rows: 10)
+        phones.path = Pixels.path(pose.worn(Pixels.headphones), unit: 2, rows: 10)
+        cushions.path = Pixels.path(pose.worn(Pixels.cushions), unit: 2, rows: 10)
+        zs.path = Pixels.path(pose.extras, unit: 2, rows: 10)
         CATransaction.commit()
     }
 
@@ -289,7 +303,7 @@ final class BubbleView: NSView {
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: discFrame, options: [.mouseEnteredAndExited, .activeAlways], owner: self))
+        addTrackingArea(NSTrackingArea(rect: tileFrame, options: [.mouseEnteredAndExited, .activeAlways], owner: self))
     }
 
     override func mouseEntered(with event: NSEvent) {
@@ -301,7 +315,7 @@ final class BubbleView: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
-        discFrame.insetBy(dx: -3, dy: -3).contains(convert(point, from: superview)) ? self : nil
+        tileFrame.insetBy(dx: -3, dy: -3).contains(convert(point, from: superview)) ? self : nil
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -344,7 +358,7 @@ final class BubbleView: NSView {
 final class Balloon {
     enum Style { case placeholder, live, final, error, prompt }
 
-    /// The bubble's disc, in screen coordinates.
+    /// The bubble's tile, in screen coordinates.
     var anchor: () -> NSRect = { .zero }
     private(set) var visible = false
     private let panel = FloatingPanel(size: NSSize(width: 10, height: 10))
@@ -400,17 +414,17 @@ final class Balloon {
     }
 
     func layout() {
-        let disc = anchor()
-        guard let screen = NSScreen.screens.first(where: { $0.frame.intersects(disc) }) ?? NSScreen.main else { return }
+        let tile = anchor()
+        guard let screen = NSScreen.screens.first(where: { $0.frame.intersects(tile) }) ?? NSScreen.main else { return }
         let visibleFrame = screen.visibleFrame
-        let onLeft = disc.midX > visibleFrame.midX
+        let onLeft = tile.midX > visibleFrame.midX
         let body = view.measure()
         let size = NSSize(width: body.width + BalloonView.tail, height: body.height)
-        var origin = NSPoint(x: onLeft ? disc.minX - 4 - size.width : disc.maxX + 4, y: disc.minY)
+        var origin = NSPoint(x: onLeft ? tile.minX - 4 - size.width : tile.maxX + 4, y: tile.minY)
         origin.x = min(max(origin.x, visibleFrame.minX + 4), visibleFrame.maxX - size.width - 4)
         origin.y = min(max(origin.y, visibleFrame.minY + 4), visibleFrame.maxY - size.height - 4)
         view.tailOnRight = onLeft
-        view.tailY = min(max(origin.y + size.height - disc.midY, 14), size.height - 14)
+        view.tailY = min(max(origin.y + size.height - tile.midY, 14), size.height - 14)
         panel.setFrame(NSRect(origin: origin, size: size), display: false)
         view.display()
         panel.invalidateShadow()

@@ -11,11 +11,10 @@ struct Pose {
     var zs: [CGPoint] = []                              // the sleeping z's
 
     var body: [CGRect] {
-        var rects = [
-            CGRect(x: 2, y: squat, width: 12, height: 8 - squat),
-            CGRect(x: 0, y: arms.left + squat, width: 2, height: 2),
-            CGRect(x: 14, y: arms.right + squat, width: 2, height: 2),
-        ]
+        var rects = [CGRect(x: 2, y: squat, width: 12, height: 8 - squat)]
+        // The headphones are where the arms rest, so an arm only shows once it's raised, reaching out from behind its cup.
+        if arms.left < 4 { rects.append(CGRect(x: -3, y: arms.left + squat, width: 5, height: 2)) }
+        if arms.right < 4 { rects.append(CGRect(x: 14, y: arms.right + squat, width: 5, height: 2)) }
         for (x, length) in zip([3, 5, 10, 12] as [CGFloat], legs) where length > 0 {
             rects.append(CGRect(x: x, y: 8, width: 1, height: length))
         }
@@ -25,6 +24,9 @@ struct Pose {
     var eyes: [CGRect] {
         ([4, 11] as [CGFloat]).map { CGRect(x: $0 + look, y: (shut ? 3 : 2) + squat - lift, width: 1, height: shut ? 1 : 2) }
     }
+
+    /// What's on its head moves with the top of its body.
+    func worn(_ rects: [CGRect]) -> [CGRect] { rects.map { $0.offsetBy(dx: 0, dy: squat - lift) } }
 
     /// A 4 x 4 pixel z at each point.
     var extras: [CGRect] {
