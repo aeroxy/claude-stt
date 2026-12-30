@@ -129,8 +129,8 @@ final class VirtualMic {
     /// What the app's own dictation should record when its mic is `uid` (nil: the default). The picked mic is only sent into BlackHole for others, so where that would be BlackHole, it's the picked mic itself.
     func source(for uid: String?) -> String? {
         let inputs = AudioInput.all()
-        guard !streaming, let chosen = inputs.first(where: { $0.uid == uid }) ?? inputs.first(where: { $0.id == AudioInput.defaultID }), chosen.uid == Self.uid else { return uid }
-        return picked(among: inputs, besides: chosen.id)?.uid ?? uid
+        guard !streaming, let chosen = inputs.first(where: { $0.uid == uid }) ?? inputs.first(where: { $0.id == AudioInput.defaultID }), let blackHole = inputs.first(where: { $0.uid == Self.uid }), AudioInput.recordsOnly(chosen.id, blackHole.id) else { return uid }
+        return picked(among: inputs, besides: blackHole.id)?.uid ?? uid
     }
 
     /// Starts and stops the picked mic, and the playing, to fit what's there now.
