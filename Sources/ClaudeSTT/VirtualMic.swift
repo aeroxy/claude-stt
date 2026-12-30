@@ -110,14 +110,22 @@ final class VirtualMic {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.update() }
     }
 
-    /// The mic to pass on now: none unless an app is recording BlackHole, so that it isn't held open all day. Never BlackHole itself, which would loop, and which is the default while the phone is a microphone.
+    /// The mic to pass on now: none unless an app is recording BlackHole, so that it isn't held open all day. Never BlackHole, alone or inside an aggregate device, which would loop. It's the default while the phone is a microphone.
     private var wanted: AudioInput? {
         guard let mixIn else { return nil }
         let inputs = AudioInput.all()
         guard let blackHole = inputs.first(where: { $0.uid == Self.uid }), AudioInput.othersRecord(blackHole.id) else { return nil }
         let id = AudioInput.defaultID
         let input = inputs.first { mixIn == Self.followDefault ? $0.id == id : $0.uid == mixIn }
-        return input?.uid == Self.uid ? nil : input
+        return input.flatMap { AudioInput.includes($0.id, blackHole.id) ? nil : $0 }
+    }
+
+    /// What the app's own dictation should record when its mic is `uid` (nil: the default). The picked mic is only sent into BlackHole for others, so where that would be BlackHole, it's the picked mic itself.
+    func source(for uid: String?) -> String? {
+        let inputs = AudioInput.all()
+        let chosen = inputs.first { $0.uid == uid } ?? inputs.first { $0.id == AudioInput.defaultID }
+        guard !streaming, chosen?.uid == Self.uid, let mixIn, inputs.contains(where: { $0.uid == mixIn }) else { return uid }
+        return mixIn
     }
 
     /// Starts and stops the picked mic, and the playing, to fit what's there now.
