@@ -47,7 +47,7 @@ final class VirtualMic {
     private var unit: AUAudioUnit?
     private let extra = Mic(rate: 48000)
     private var streaming = false  // the phone is a microphone
-    private var watched = Set<AudioObjectID>()  // the processes whose devices are
+    private var watched = Set<AudioObjectID>()  // the processes listened to
 
     /// The UID of a mic to pass on through BlackHole, `followDefault`, or nil for none.
     var mixIn: String? {
@@ -63,25 +63,42 @@ final class VirtualMic {
             let new = Self.samples(pcm)
             waiting.withLock { $0.extra.add(new) }
         }
+        listen()
+        // For what no listener says: an app that stops recording BlackHole but goes on playing into it, or one that started before it was listened to.
+        Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [unowned self] _ in if mixIn != nil { update() } }
+    }
+
+    /// Done again when the audio system restarts, which forgets who was listening.
+    private func listen() {
         let system = AudioObjectID(kAudioObjectSystemObject)
         for selector in [kAudioHardwarePropertyDevices, kAudioHardwarePropertyDefaultInputDevice] {
-            AudioInput.watch(system, selector) { [unowned self] in update() }
+            AudioInput.watch(system, selector) { [unowned self] in look() }
         }
         AudioInput.watch(system, kAudioHardwarePropertyProcessObjectList) { [unowned self] in watchProcesses() }
+        AudioInput.watch(system, kAudioHardwarePropertyServiceRestarted) { [unowned self] in
+            close()
+            watched = []
+            listen()
+        }
         watchProcesses()
     }
 
-    /// A process's devices change when it starts or stops recording. It may only count as recording a moment later, so it's looked at twice.
+    /// A process says when it starts or stops using audio, and when its devices change, as they do when it takes up recording while it plays.
     private func watchProcesses() {
         let now = Set(AudioInput.processes)
         for process in now.subtracting(watched) {
-            AudioInput.watch(process, kAudioProcessPropertyDevices) { [unowned self] in
-                update()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.update() }
+            for selector in [kAudioProcessPropertyIsRunning, kAudioProcessPropertyDevices] {
+                AudioInput.watch(process, selector) { [unowned self] in look() }
             }
         }
         watched = now
+        look()
+    }
+
+    /// Updates now, and again in a moment: what has just started may not count as recording yet.
+    private func look() {
         update()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.update() }
     }
 
     /// The mic to pass on now: none unless an app is recording BlackHole, so that it isn't held open all day. Never BlackHole itself, which would loop, and which is the default while the phone is a microphone.
@@ -97,16 +114,18 @@ final class VirtualMic {
     /// Starts and stops the picked mic, and the playing, to fit what's there now.
     private func update() {
         let input = wanted
+        guard streaming || input != nil else { return close() }
         do {
+            try open()
             // By ID, which is new after a reconnect too quick to be seen as gone.
             if input?.id != extra.device {
                 extra.stop()
                 waiting.withLock { ($0.extra.count, $0.extra.filling) = (0, true) }  // emptied in place: the audio thread may be waiting for this lock
                 if let input { try extra.start(device: input.uid, only: true) }
             }
-            if streaming || extra.device != nil { try open() } else { close() }
         } catch {
             Logger().notice("mix in: \(error.localizedDescription, privacy: .public)")
+            if !streaming { close() }
         }
     }
 
@@ -148,7 +167,8 @@ final class VirtualMic {
 
     /// Starts playing into BlackHole, unless it already is.
     private func open() throws {
-        guard unit == nil, let device = AudioInput.all().first(where: { $0.uid == Self.uid }) else { return }
+        guard unit == nil else { return }
+        guard let device = AudioInput.all().first(where: { $0.uid == Self.uid }) else { throw MicError.noInput }
         waiting.withLock { $0 = Sources() }
         let unit = try AUAudioUnit(componentDescription: AudioComponentDescription(componentType: kAudioUnitType_Output, componentSubType: kAudioUnitSubType_HALOutput, componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0))
         try unit.setDeviceID(device.id)
@@ -167,7 +187,9 @@ final class VirtualMic {
         self.unit = unit
     }
 
+    /// Stops the picked mic and the playing.
     private func close() {
+        extra.stop()
         unit?.stopHardware()
         unit?.deallocateRenderResources()
         unit = nil
