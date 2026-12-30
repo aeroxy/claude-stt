@@ -75,7 +75,7 @@ final class Mic {
     /// Set these before starting.
     var onChunk: ((Data) -> Void)?
     var onLevel: ((Float) -> Void)?
-    /// The device it started on, for the log.
+    /// The device it started on.
     private(set) var device: AudioDeviceID?
     private var queue: AudioQueueRef?
     private let delivery = DispatchQueue(label: "mic")  // not main: stopping, on main, waits for what's being delivered
