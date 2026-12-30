@@ -117,7 +117,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         probe()
     }
 
-    func applicationWillTerminate(_ notification: Notification) { virtualMic.stop() }
+    func applicationWillTerminate(_ notification: Notification) { virtualMic.restoreInput() }
 
     // MARK: Gestures
 
