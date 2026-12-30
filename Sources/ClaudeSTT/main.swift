@@ -195,7 +195,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if !fromPhone {
                 mic.onChunk = { [weak stt] in stt?.send($0) }
                 mic.onLevel = { [weak self] in self?.bubble.setLevel($0) }
-                try mic.start(device: microphone)
+                try mic.start(device: virtualMic.source(for: microphone))
             }
             if let used = mic.device {
                 // The kind of device (bltn, blue, usb …), never its name, which often has the owner's in it.
