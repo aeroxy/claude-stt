@@ -22,6 +22,11 @@ struct AudioInput {
         id == device || objects(id, kAudioAggregateDevicePropertyActiveSubDeviceList).contains(device)
     }
 
+    /// Whether recording `id` records nothing but the device: it is that one, or an aggregate of it and devices without an input.
+    static func recordsOnly(_ id: AudioObjectID, _ device: AudioDeviceID) -> Bool {
+        id == device || objects(id, kAudioAggregateDevicePropertyActiveSubDeviceList).filter { inputChannels($0) > 0 } == [device]
+    }
+
     /// Whether a process other than this one is recording from the device, by itself or as part of an aggregate one, which is what echo cancellation makes.
     static func othersRecord(_ device: AudioDeviceID) -> Bool {
         processes.contains { process in
