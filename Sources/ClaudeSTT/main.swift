@@ -191,16 +191,17 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let stt = Transcriber()
         stt.onText = { [weak self] in self?.update($0) }
         stt.onError = { [weak self] message, refused in self?.failed(message, refused: refused) }
+        let source = virtualMic.source(for: microphone)
         do {
             if !fromPhone {
                 mic.onChunk = { [weak stt] in stt?.send($0) }
                 mic.onLevel = { [weak self] in self?.bubble.setLevel($0) }
-                try mic.start(device: virtualMic.source(for: microphone))
+                try mic.start(device: source)
             }
             if let used = mic.device {
                 // The kind of device (bltn, blue, usb …), never its name, which often has the owner's in it.
                 let kind = AudioInput.fourCC(used, kAudioDevicePropertyTransportType)
-                let which = microphone == nil ? "system default" : AudioInput.all().first { $0.id == used }?.uid == microphone ? "chosen" : "default, chosen one not connected"
+                let which = source != microphone ? "mix in, for BlackHole" : microphone == nil ? "system default" : AudioInput.all().first { $0.id == used }?.uid == microphone ? "chosen" : "default, chosen one not connected"
                 Logger().notice("mic: \(kind, privacy: .public), \(which, privacy: .public)")
             }
         } catch {
