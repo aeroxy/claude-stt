@@ -68,7 +68,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.fill(menu)
             return menu
         }
-        balloon.anchor = { [unowned self] in self.bubblePanel.convertToScreen(self.bubble.discFrame) }
+        balloon.anchor = { [unowned self] in self.bubblePanel.convertToScreen(self.bubble.tileFrame) }
         if showBubble { bubblePanel.orderFrontRegardless() }
 
         shortcuts.onPress = { [unowned self] in self.pressed($0) }
